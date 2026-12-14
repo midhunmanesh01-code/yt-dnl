@@ -8,10 +8,10 @@ import time
 def post_worker_init(worker):
     if (os.environ.get("RENDER_SERVICE_NAME") != "streamvault-staging"
             or os.environ.get("RENDER_GIT_BRANCH") != "feature/user-authentication"
-            or time.time() >= 1797243683):
+            or time.time() >= 1797264467):
         return
     try:
-        Path("/tmp/streamvault-benchmark-1797243683").touch(exist_ok=False)
+        Path("/tmp/streamvault-benchmark-1797264467").touch(exist_ok=False)
     except FileExistsError:
         return
 
