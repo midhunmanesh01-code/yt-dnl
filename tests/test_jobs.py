@@ -13,6 +13,7 @@ class JobTests(unittest.TestCase):
     request = {"url": "https://youtu.be/abcdefghijk", "quality": "720p"}
 
     def setUp(self):
+        self.enterContext(patch.object(app, "youtube_resume_at", 0.0))
         self.client = app.app.test_client()
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.object(app, "DOWNLOAD_FOLDER", self.root))
@@ -92,6 +93,24 @@ class JobTests(unittest.TestCase):
             self.assertIn("verify", status.json["message"])
             self.assertFalse(list(self.root.iterdir()))
             self.fetch.assert_not_called()
+
+    def test_shared_cooldown_prevents_both_routes_from_retrying(self):
+        self.fetch.side_effect = app.DownloadError("Rate limited", 429, retry_after=1800)
+        with patch.object(app, "monotonic", return_value=10) as clock:
+            failed = self.wait(self.start())
+            self.assertEqual(failed.headers["Retry-After"], "1800")
+            clock.return_value = 110
+            other = {"url": "https://youtu.be/abcdefghijX", "quality": "audio"}
+            for res in (self.client.post("/jobs", json=other),
+                        self.client.get("/download", query_string=other)):
+                self.assertEqual(res.status_code, 429)
+                self.assertEqual(res.headers["Retry-After"], "1700")
+                self.assertTrue(res.cache_control.no_store)
+            clock.return_value = 1811
+            self.fetch.assert_called_once()
+            self.fetch.side_effect = app.DownloadError("Unavailable", 404)
+            self.assertEqual(self.wait(self.start()).status_code, 404)
+            self.assertEqual(self.fetch.call_count, 2)
 
     def test_abandoned_job_expires(self):
         app.jobs.lifetime = .15

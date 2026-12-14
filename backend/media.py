@@ -1,7 +1,10 @@
 """Single-video downloads shared by Flask and the local companion."""
+from email.utils import parsedate_to_datetime
+import math
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -18,9 +21,44 @@ YOUTUBE = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com
 class DownloadError(Exception):
     """Only fixed, user-facing messages may cross the downloader boundary."""
 
-    def __init__(self, message, status=502):
+    def __init__(self, message, status=502, *, retry_after=None):
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
+
+
+def retry_delay(value):
+    """Parse either form of HTTP Retry-After without exposing response headers."""
+    if not value:
+        return None
+    try:
+        value = value.strip()
+        if value.isascii() and value.isdecimal():
+            seconds = int(value)
+        else:
+            seconds = math.ceil(parsedate_to_datetime(value).timestamp() - time.time())
+        return seconds if 0 < seconds <= 2**53 else None
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
+class PublicYoutubeDL(yt_dlp.YoutubeDL):
+    """Stop network activity on the first 429, including inside a single extraction."""
+    throttled = False
+    retry_after = None
+
+    def urlopen(self, req):
+        if not self.throttled:
+            try:
+                return super().urlopen(req)
+            except HTTPError as exc:
+                if exc.status != 429:
+                    raise
+                self.throttled = True
+                self.retry_after = retry_delay(exc.response.headers.get("Retry-After"))
+                exc.close()
+        raise DownloadError("YouTube rate-limited this server. Please try later.", 429,
+                            retry_after=self.retry_after) from None
 
 
 def video_id(url):
@@ -172,8 +210,10 @@ def download(identifier, quality, directory, browser=None, *, progress=None):
         if progress:
             opts["progress_hooks"] = [progress]
             opts["max_filesize"] = 512 * 1024 * 1024
+    downloader = yt_dlp.YoutubeDL if browser else PublicYoutubeDL
+    ydl = None
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with downloader(opts) as ydl:
             if browser:
                 try:
                     signed_in = ydl.get_info_extractor("Youtube").is_authenticated
@@ -209,7 +249,10 @@ def download(identifier, quality, directory, browser=None, *, progress=None):
         error = failure(exc, local=bool(browser))
         # yt-dlp can wrap upstream throttling as a generic player-response failure.
         # Only interpret warnings after the job fails, never abort a usable stream.
-        if error.status == 502:
+        if not browser and ydl is not None and ydl.throttled is True:
+            error = failure("HTTP Error 429")
+            error.retry_after = ydl.retry_after
+        elif error.status == 502:
             if logger.signals.intersection({"http error 429", "not a bot"}):
                 error = failure("HTTP Error 429")
             elif "http error 403" in logger.signals:

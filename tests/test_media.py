@@ -28,6 +28,12 @@ class MediaHandler(SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/throttle":
+            self.server.hits += 1
+            self.send_response(429)
+            self.send_header("Retry-After", "1200")
+            self.end_headers()
+            return
         protected = self.path.startswith("/protected/")
         if protected != (self.headers.get("Cookie") == "fixture=allowed"):
             self.send_error(403)
@@ -53,6 +59,8 @@ class YoutubeIE(InfoExtractor):
         return bool(self._downloader.cookiejar)
 
     def _real_extract(self, url):
+        if self._match_id(url) == "abcdefghijT":
+            self._download_webpage(self.root + "/throttle", "abcdefghijT")
         root = self.root + ("/protected" if self._match_id(url) == "abcdefghijP" else "")
         formats = [{
             "url": f"{root}/{height}.mp4", "height": height, "width": width,
@@ -63,7 +71,7 @@ class YoutubeIE(InfoExtractor):
         return {"id": self._match_id(url), "title": "Fixture", "formats": formats}
 
 
-class TestDownloader(yt_dlp.YoutubeDL):
+class TestDownloader(media.PublicYoutubeDL):
     def __init__(self, opts):
         super().__init__({**opts, "proxy": ""}, auto_init=False)
         self.add_info_extractor(YoutubeIE())
@@ -85,6 +93,7 @@ class TransferTests(unittest.TestCase):
         subprocess.run(ffmpeg + ["sine=duration=0.6", str(cls.root / "audio.m4a")], check=True)
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(MediaHandler, directory=tmp.name))
         YoutubeIE.root = f"http://127.0.0.1:{httpd.server_port}"
+        cls.httpd = httpd
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         cls.addClassCleanup(httpd.server_close)
         cls.addClassCleanup(httpd.shutdown)
@@ -98,6 +107,7 @@ class TransferTests(unittest.TestCase):
         self.enterContext(patch.object(app, "DOWNLOAD_FOLDER", self.public))
         self.enterContext(patch.object(Path, "home", return_value=self.home))
         self.enterContext(patch.object(yt_dlp, "YoutubeDL", TestDownloader))
+        self.enterContext(patch.object(media, "PublicYoutubeDL", TestDownloader))
         self.browser = self.enterContext(patch("yt_dlp.cookies.extract_cookies_from_browser",
                                                side_effect=simulated_browser))
 
@@ -123,6 +133,18 @@ class TransferTests(unittest.TestCase):
                     self.verify(quality, path)
                 self.assertEqual(list(self.public.iterdir()), [])
         self.browser.assert_not_called()
+
+    def test_first_http_429_stops_requests_and_preserves_retry_after(self):
+        self.httpd.hits = 0
+        with patch.object(app, "youtube_resume_at", 0.0):
+            client = app.app.test_client()
+            query = {"url": URL[:-1] + "T", "quality": "480p"}
+            response = client.get("/download", query_string=query)
+            self.assertEqual(response.status_code, 429)
+            self.assertEqual(response.headers["Retry-After"], "1200")
+            self.assertEqual(client.post("/jobs", json=query).status_code, 429)
+            self.assertEqual(self.httpd.hits, 1)
+            self.assertFalse(list(self.public.iterdir()))
 
     def test_protected_downloads(self):
         protected = URL[:-1] + "P"

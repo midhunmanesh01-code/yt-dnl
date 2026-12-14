@@ -13,6 +13,7 @@ URL = "https://youtu.be/" + ID
 
 class AppTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(app, "youtube_resume_at", 0.0))
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -24,7 +25,7 @@ class AppTests(unittest.TestCase):
                     "https://youtube.com/shorts/" + ID, "https://m.youtube.com/live/" + ID):
             self.assertEqual(media.video_id(url), ID)
 
-    @patch("backend.media.yt_dlp.YoutubeDL")
+    @patch("backend.media.PublicYoutubeDL")
     def test_bad_requests_never_reach_downloader(self, ydl):
         self.assertEqual(self.client.head("/download", query_string={
             "url": URL, "quality": "720p"}).status_code, 405)
@@ -89,7 +90,7 @@ class AppTests(unittest.TestCase):
             self.assertEqual(self.client.get("/storage").text, "0.00 MB")
             self.assertEqual(list(self.root.iterdir()), [])
 
-    @patch("backend.media.yt_dlp.YoutubeDL")
+    @patch("backend.media.PublicYoutubeDL")
     def test_public_challenge_is_sanitized_and_not_retried(self, ydl):
         instance = ydl.return_value.__enter__.return_value
         instance.extract_info.side_effect = RuntimeError("Sign in to confirm you're not a bot PRIVATE_MARKER")
@@ -109,7 +110,7 @@ class AppTests(unittest.TestCase):
         instance.extract_info.assert_called_once()
         self.assertEqual(list(self.root.iterdir()), [])
 
-    @patch("backend.media.yt_dlp.YoutubeDL")
+    @patch("backend.media.PublicYoutubeDL")
     def test_upstream_throttling_wrapped_in_player_failure(self, ydl):
         instance = ydl.return_value.__enter__.return_value
 
@@ -122,9 +123,17 @@ class AppTests(unittest.TestCase):
         instance.extract_info.side_effect = denied
         response = self.client.get("/download", query_string={"url": URL, "quality": "720p"})
         self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers["Retry-After"], "900")
+        self.assertEqual(self.client.post("/jobs", json={"url": URL, "quality": "audio"}).status_code, 429)
         self.assertNotIn("PRIVATE_MARKER", response.text)
         instance.extract_info.assert_called_once()
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_retry_after_date_and_invalid_values(self):
+        with patch("backend.media.time.time", return_value=0):
+            self.assertEqual(media.retry_delay("Thu, 01 Jan 1970 00:02:20 GMT"), 140)
+        for value in ("0", "-10", None, "invalid", "1.5"):
+            self.assertIsNone(media.retry_delay(value))
 
     def test_failures(self):
         self.assertEqual(media.failure("All player responses are invalid").status, 403)

@@ -1,4 +1,6 @@
+import math
 import os
+from time import monotonic
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -21,6 +23,37 @@ DOWNLOAD_FOLDER.mkdir(exist_ok=True)
 # Keep a thread free for health checks on a small single-worker Render instance.
 extraction = Lock()
 jobs = Downloads(extraction)
+youtube_resume_at = 0.0
+
+
+def check_youtube_access():
+    remaining = math.ceil(youtube_resume_at - monotonic())
+    if remaining > 0:
+        raise DownloadError(
+            f"YouTube requested verification or limited this server. "
+            f"Please wait at least {remaining} seconds before trying again.", 429)
+
+
+def youtube_download(*args, **kwargs):
+    # Both entry points hold the same extraction lock here. Do not queue a retry.
+    global youtube_resume_at
+    check_youtube_access()
+    try:
+        return fetch_media(*args, **kwargs)
+    except DownloadError as exc:
+        if exc.status == 429:
+            youtube_resume_at = monotonic() + (exc.retry_after or 900)
+        raise
+
+
+@app.after_request
+def include_retry_after(response):
+    if response.status_code == 429:
+        remaining = math.ceil(youtube_resume_at - monotonic())
+        if remaining > 0:
+            response.headers["Retry-After"] = str(remaining)
+        response.cache_control.no_store = True
+    return response
 
 
 @app.route("/")
@@ -68,7 +101,11 @@ def background_download():
         identifier = video_id(data["url"])
         if data["quality"] not in QUALITIES:
             raise DownloadError("Choose one of the listed formats.", 400)
-        fetch = demo.trailer if identifier == demo.VIDEO else fetch_media
+        if identifier == demo.VIDEO:
+            fetch = demo.trailer
+        else:
+            check_youtube_access()
+            fetch = youtube_download
         token = jobs.start(fetch, identifier, data["quality"], DOWNLOAD_FOLDER)
         return {"token": token}, 202, headers
     except DownloadError as exc:
@@ -88,11 +125,14 @@ def download():
             raise DownloadError("Only the video URL and quality are accepted.", 400)
         identifier = video_id(request.args.get("url"))
         quality = request.args.get("quality")
+        if quality not in QUALITIES:
+            raise DownloadError("Choose one of the listed formats.", 400)
+        check_youtube_access()
         if not extraction.acquire(blocking=False):
             raise DownloadError("Another video is being prepared. Please try again shortly.", 503)
         try:
             job = TemporaryDirectory(dir=DOWNLOAD_FOLDER)
-            path, name = fetch_media(identifier, quality, Path(job.name))
+            path, name = youtube_download(identifier, quality, Path(job.name))
         finally:
             extraction.release()
             if os.name == "posix" and os.getenv("RENDER_SERVICE_NAME") == "streamvault-staging":

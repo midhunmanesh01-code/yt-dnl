@@ -65,7 +65,9 @@ The server installs `backend/media-requirements.txt`. It pins Deno and uses [yt-
 
 ## Privacy and troubleshooting
 
-The web app accepts only a public YouTube video URL and a quality choice. It offers no sign-in, cookie upload or companion download. Never submit session information. For verification or rate limits, stop and wait. StreamVault disables extractor retries and limits ordinary file and fragment retries to two.
+The web app accepts only a public YouTube video URL and a quality choice. It offers no sign-in, cookie upload or companion download. Never submit session information. Use automated retrieval only where the platform and rights holder permit it.
+
+StreamVault stops the public extractor on HTTP 429. Both download routes share a cooldown in the single worker. The server honors a valid upstream `Retry-After` duration or date, or waits 15 minutes when verification or throttling arrives without a usable delay. The cooldown resets on process restart. Expiry never triggers another download automatically. Ordinary file and fragment retries are capped at two and extractor retries are disabled.
 
 ## Storage and testing
 

@@ -66,7 +66,8 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
             for width, height in ((320, 568), (390, 844), (1024, 768), (1440, 900)):
-                check(browser, width, height, f"http://127.0.0.1:{server.server_port}/")
+                with patch.object(app, "youtube_resume_at", 0.0):
+                    check(browser, width, height, f"http://127.0.0.1:{server.server_port}/")
         finally:
             browser.close()
             server.shutdown()
