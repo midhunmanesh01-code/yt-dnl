@@ -1,0 +1,171 @@
+"""Single-video downloads shared by Flask and the local companion."""
+import re
+import shutil
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import yt_dlp
+from deno import find_deno_bin
+from yt_dlp.networking.exceptions import HTTPError
+from yt_dlp.utils import sanitize_filename
+
+QUALITIES = ("480p", "720p", "1080p", "audio")
+VIDEO_ID = re.compile(r"[a-zA-Z0-9_-]{11}")
+YOUTUBE = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
+
+
+class DownloadError(Exception):
+    """Only fixed, user-facing messages may cross the downloader boundary."""
+
+    def __init__(self, message, status=502):
+        super().__init__(message)
+        self.status = status
+
+
+def video_id(url):
+    try:
+        parsed = urlsplit(url or "")
+        host = parsed.netloc.lower()
+        if parsed.scheme in ("https", "http"):
+            if host in YOUTUBE and parsed.path == "/watch":
+                ids = parse_qs(parsed.query).get("v", [])
+                if len(ids) == 1 and VIDEO_ID.fullmatch(ids[0]):
+                    return ids[0]
+            elif host in YOUTUBE or host == "youtu.be":
+                prefix = "/" if host == "youtu.be" else "/(?:shorts|embed|live)/"
+                match = re.fullmatch(prefix + r"([\w-]{11})/?", parsed.path, re.ASCII)
+                if match:
+                    return match[1]
+    except ValueError:
+        pass
+    raise DownloadError("Enter a link to a single YouTube video.", 400)
+
+
+def failure(error, local=False):
+    message = str(error).lower()
+
+    def mentions(*terms):
+        return any(term in message for term in terms)
+
+    if mentions("not a bot", "not a robot", "captcha", "verify your", "verification",
+                "unusual traffic", "confirm your identity", "too many requests", "http error 429"):
+        return DownloadError(
+            "YouTube requested verification or limited requests. Open YouTube in your browser, "
+            "complete any checks and try again later.", 429)
+    if local and mentions("no longer valid", "expired", "rotated"):
+        return DownloadError(
+            "Your YouTube session expired. Sign in again in the selected browser profile.", 401)
+    if mentions("private video", "members-only", "members only", "join this channel"):
+        return DownloadError(
+            "This video requires access. Check that you can play it in your own account "
+            "before using the local companion.", 403)
+    if mentions("sign in", "login required", "log in", "authentication required", "http error 401"):
+        if local:
+            return DownloadError(
+                "YouTube did not accept this session. Sign in again and check the selected profile.", 401)
+        return DownloadError("This video requires sign-in. Use the local companion with your own account.", 401)
+    if mentions("requested format", "no video formats", "no suitable formats", "no formats"):
+        return DownloadError(
+            "No matching stream is available. Choose another quality or try audio only.", 422)
+    if mentions("no space left", "disk full", "not enough space"):
+        return DownloadError("There is insufficient storage for this download.", 507)
+    if mentions("ffmpeg", "ffprobe", "postprocessing"):
+        return DownloadError("Media processing failed. Check that FFmpeg and ffprobe are installed.")
+    if mentions("video unavailable", "video is unavailable", "has been removed", "not available in"):
+        return DownloadError("This video is unavailable. Check the link and playback on YouTube.", 404)
+    if mentions("timed out", "timeout"):
+        return DownloadError("The connection timed out. Check your connection and try again later.", 504)
+    if mentions("http error 403"):
+        return DownloadError("YouTube denied this request. Check playback and try again later.", 403)
+    return DownloadError("Download failed. Check playback on YouTube and try again later.")
+
+
+class QuietLogger:
+    # Upstream messages may contain sensitive data. Never forward them.
+    def debug(self, message):
+        pass
+
+    info = error = debug
+
+    def warning(self, message):
+        if "account cookies are no longer valid" in message.lower():
+            raise failure(message, local=True)
+
+
+def options(directory, quality):
+    if quality not in QUALITIES:
+        raise DownloadError("Select 480p, 720p, 1080p or audio only.", 400)
+    try:
+        deno = find_deno_bin()
+    except FileNotFoundError:
+        raise DownloadError("Deno is missing. Reinstall the StreamVault requirements.") from None
+    opts = {
+        "js_runtimes": {"deno": {"path": deno}},
+        "outtmpl": str(directory / "media.%(ext)s"),
+        "noplaylist": True,
+        "cachedir": False,
+        "quiet": True,
+        "noprogress": True,
+        "logger": QuietLogger(),
+        "retries": 2,
+        "fragment_retries": 2,
+        "extractor_retries": 0,
+        "skip_unavailable_fragments": False,
+        "socket_timeout": 25,
+        "format": "bestaudio",
+    }
+    if quality != "audio":
+        limit = f"[height<={quality[:-1]}]"
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            # A single progressive MP4 still works without a local merger.
+            opts["format"] = f"best{limit}[ext=mp4]"
+            return opts
+        opts.update({
+            "format": f"bestvideo*{limit}+bestaudio/best{limit}",
+            "merge_output_format": "mp4",
+            "postprocessors": [{"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}],
+        })
+    return opts
+
+
+def download(identifier, quality, directory, browser=None):
+    if not VIDEO_ID.fullmatch(identifier):
+        raise DownloadError("Invalid YouTube video ID.", 400)
+    opts = options(directory, quality)
+    if browser:
+        opts["cookiesfrombrowser"] = browser
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            if browser:
+                try:
+                    signed_in = ydl.get_info_extractor("Youtube").is_authenticated
+                except Exception:
+                    raise DownloadError(
+                        "Cannot open that browser profile. Check the folder name, close the "
+                        "browser or try a dedicated Firefox profile.", 401) from None
+                if not signed_in:
+                    raise DownloadError(
+                        "No active YouTube session found. Sign in to YouTube in that profile "
+                        "and check that your browser supports local access.", 401)
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={identifier}", download=True)
+        result = info["requested_downloads"][0]
+        path = Path(result["filepath"])
+        if path.parent.resolve() != directory.resolve() or not path.is_file() or not path.stat().st_size:
+            raise DownloadError("The media file is incomplete. Try another format.")
+        title = sanitize_filename(info.get("title") or identifier, restricted=False)[:100]
+        title = title.encode("utf-8")[:220].decode("utf-8", "ignore")
+        label = "audio" if quality == "audio" else f"{result['height']}p"
+        return path, f"{title} [{label}]{path.suffix}"
+    except DownloadError:
+        raise
+    except Exception as exc:
+        # A failed transfer can leave an unread response on the wrapped HTTP error.
+        for cause in (exc, exc.__context__):
+            if isinstance(cause, HTTPError):
+                cause.close()
+        error = failure(exc, local=bool(browser))
+        if error.status == 422 and quality != "audio" and "merge_output_format" not in opts:
+            raise DownloadError(
+                "No combined MP4 is available. Install FFmpeg and ffprobe for separate streams "
+                "or choose audio only.", 422) from None
+        raise error from None

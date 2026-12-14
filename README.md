@@ -17,187 +17,62 @@
 
 ## 📖 Overview
 
-**StreamVault** is a lightweight web application that allows users to download YouTube videos and audio in multiple quality options through a simple and responsive interface.
+StreamVault downloads a single YouTube video or audio track with yt-dlp. Only download media you own or have permission to save.
 
-The application uses **Flask** as the backend and **yt-dlp** for video extraction. Downloads are processed on the server and delivered directly to the user's browser using native browser downloads.
+- **Public mode** runs on Flask and sends the result as a browser attachment. No sign-in is required.
+- **Use my browser session** prepares a command in the tab. The optional companion runs on the user's desktop and downloads directly from YouTube. The website receives neither the video selection in this mode nor browser session data.
+- Video choices are maximum heights of 480, 720 or 1080 pixels. StreamVault uses the best available stream under that cap, without upscaling. Widescreen videos may be shorter. The file name includes the selected stream's actual height. Audio keeps its original format, typically M4A or WebM.
 
----
+## 🚀 Run the web app
 
-## ✨ Features
+Use Python 3.11 or newer. Install FFmpeg and ffprobe on PATH to merge separate streams. Without these tools, video selection is limited to combined MP4 streams.
 
-- 🎬 Download YouTube videos in multiple resolutions
-- 🎵 Download audio-only format
-- 📥 Native browser download support
-- 📱 Responsive user interface
-- ⚡ Fast Flask backend
-- 🧹 Automatic cleanup of temporary files
-- 🛡 Graceful error handling
-- ☁ Hosted on Render
-- 🔄 Uses yt-dlp Android client for improved compatibility
+From the repository root, run `python -m venv .venv`. Activate it with `.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS and Linux.
 
----
-
-## 🛠 Tech Stack
-
-| Technology | Purpose |
-|------------|---------|
-| Python | Backend |
-| Flask | Web Framework |
-| HTML5 | Structure |
-| CSS3 | Styling |
-| JavaScript | Client-side functionality |
-| yt-dlp | Video extraction |
-| FFmpeg | Audio/Video merging |
-| Render | Deployment |
-
----
-
-## 📂 Project Structure
-
-```text
-StreamVault/
-│
-├── backend/
-│   ├── app.py
-│   ├── templates/
-│   │   └── index.html
-│   ├── static/
-│   │   ├── css/
-│   │   └── js/
-│   └── downloads/
-│
-├── requirements.txt
-├── Procfile
-└── README.md
-```
-
----
-
-## 🚀 Installation
-
-### Clone the repository
-
-```bash
-git clone <repository-url>
-cd yt-dnl
-```
-
-Replace `<repository-url>` with your fork or the repository URL.
-
-Example:
-
-```bash
-git clone https://github.com/username/yt-dnl.git
-cd yt-dnl
-```
-
----
-
-### 2️⃣ Create a virtual environment
-
-```bash
-python -m venv venv
-```
-
-Activate it:
-
-#### Windows
-
-```bash
-venv\Scripts\activate
-```
-
-#### macOS/Linux
-
-```bash
-source venv/bin/activate
-```
-
----
-
-### 3️⃣ Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-### 4️⃣ Install FFmpeg
-
-Download FFmpeg from:
-
-https://www.gyan.dev/ffmpeg/builds/
-
-Add the `bin` folder to your system PATH.
-
----
-
-### 5️⃣ Run the application
-
-```bash
+```sh
+python -m pip install -r requirements.txt
 python backend/app.py
 ```
 
-Open:
+Open [StreamVault locally](http://127.0.0.1:5000). Leave the session checkbox clear for public downloads.
 
-```
-http://127.0.0.1:5000
-```
+### Render
 
----
+Keep the repository root as the build context. Use `python -m pip install -r requirements.txt` and the existing Flask entry point `python backend/app.py` from the root. The existing `backend/Procfile` starts the same script when running from that directory. Check `deno --version`, `ffmpeg -version` and `ffprobe -version` in the deployment environment. Deploy only the web app. Never configure a profile, credentials or cookie file on Render.
 
-## 🌐 Deployment
+Both modes install `backend/media-requirements.txt`. It pins Deno and uses [yt-dlp's default extras](https://github.com/yt-dlp/yt-dlp/wiki/EJS) for the matching EJS package. The Python API points directly to the installed Deno executable. Update and retest these dependencies together. The downloader uses yt-dlp's own YouTube client selection.
 
-This project is deployed using **Render**.
+## Optional desktop companion
 
-Deployment includes:
+1. Paste a video link and choose **Use my browser session**. Choose a quality. The command includes only a validated YouTube ID and quality.
+2. Open **First time? Set up the companion**, download the ZIP from a trusted StreamVault deployment and extract it. It contains `companion.py`, `media.py` and `media-requirements.txt`. You can also run the same files from the repository's `backend` directory.
+3. Install Python and FFmpeg as above. Open a terminal in the extracted folder, create and activate a virtual environment, then run `python -m pip install -r media-requirements.txt` once.
+4. Run the displayed command in that terminal. For example, for the Blender Foundation's [Sintel trailer](https://www.youtube.com/watch?v=HOfdboHvshg), run `python companion.py "https://youtu.be/HOfdboHvshg" 720p`.
+5. Choose your own browser and enter the **folder name** of your dedicated YouTube profile. Use the last component of the root directory in Firefox's `about:profiles` or the profile path in Chromium's version page. Firefox uses the default, non-container session. Chrome, Chromium, Brave and Edge support depends on OS and browser protections.
+6. Review the selection and type `YES` for this download only. Any other answer cancels before browser access. Find the completed file in your home directory's `Downloads` folder. Duplicate titles get a numeric suffix.
 
-- Flask backend
-- Static frontend
-- yt-dlp
-- FFmpeg support
-- Native browser downloads
+### Privacy and troubleshooting
 
----
+- The companion calls yt-dlp's documented [browser authentication option](https://github.com/yt-dlp/yt-dlp#filesystem-options) locally. yt-dlp may read cookies for all sites in the chosen profile and use temporary local copies. Use a dedicated profile with only your own YouTube account. Session data goes to the relevant service during authentication. StreamVault does not export cookies, save them to a database, log them or upload them to Render.
+- Use a private OS account. Never use a shared profile, a developer account or anyone else's session. Do not paste credentials or cookie data into StreamVault. The companion runs one job and exits. It starts no listening service.
+- If the session is missing or expired, reopen the selected profile and sign in on YouTube. For locked profiles, close the browser and try again or use a dedicated Firefox profile. Browser restrictions may prevent access. There is no fallback to another profile.
+- For verification or rate limits, stop, check YouTube directly and wait before retrying. Signed-in downloads may result in account restrictions. StreamVault disables extractor retries and limits ordinary file and fragment retries to two.
+- For unavailable formats, check playback, FFmpeg and stream availability. Private videos still require permission. Local mode cannot guarantee access.
 
-## ⚙️ How It Works
+## Storage and testing
 
-```text
-User
- │
- ▼
-Paste YouTube URL
- │
- ▼
-Choose Quality
- │
- ▼
-Flask Backend
- │
- ▼
-yt-dlp extracts video
- │
- ▼
-FFmpeg merges streams (if needed)
- │
- ▼
-Temporary file created
- │
- ▼
-Browser downloads file
- │
- ▼
-Temporary file deleted
+Public downloads use separate temporary directories under `downloads/` in the server's working directory. `GET /storage` returns aggregate temporary usage. Files are removed after response close, disconnect or failure. Local jobs use a temporary directory inside Downloads and retain only the completed file. Forced process termination may leave temporary files.
+
+```sh
+python -m unittest discover -v
+python -m tests.live_public
 ```
 
----
+The first command runs offline tests with generated clips, a loopback server and simulated browser access. FFmpeg and ffprobe are needed for the transfer tests. The second is opt-in and downloads the [Blender Foundation's open movie trailer](https://durian.blender.org/about/) from YouTube at all four settings, then checks the streams with ffprobe and removes test files. It stops on the first failure.
 
-## 🧹 Automatic Cleanup
+For optional browser tests, install Playwright in the test environment with `python -m pip install playwright` and run `python -m tests.ui_smoke` with Chrome installed. The test uses a temporary browser profile.
 
-Downloaded files are stored temporarily on the server.
-
-After the browser receives the file, the server automatically deletes it to prevent unnecessary storage usage.
+For a real signed-in acceptance test, use an authorized upload restricted to your own test account on your device. Confirm public mode is denied. Run the companion for each quality. Inspect the saved files locally with `ffprobe -v error -show_entries stream=codec_type,width,height,codec_name -of json "FILE"`. Confirm sign-out prevents a new transfer. Do not share session data or debug logs.
 
 ---
 
@@ -217,8 +92,6 @@ After the browser receives the file, the server automatically deletes it to prev
 - File size estimation
 - Download progress indicator
 - Playlist support
-- Better error pages
-- Dark mode
 - Search functionality
 - Download history
 
