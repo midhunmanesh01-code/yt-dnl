@@ -6,20 +6,75 @@ from threading import Lock
 from flask import Flask, render_template, request, send_file
 
 if __package__:
-    from .media import DownloadError, download as fetch_media, video_id
+    from . import demo
+    from .jobs import Downloads
+    from .media import QUALITIES, DownloadError, download as fetch_media, video_id
 else:
-    from media import DownloadError, download as fetch_media, video_id
+    import demo
+    from jobs import Downloads
+    from media import QUALITIES, DownloadError, download as fetch_media, video_id
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 4096
 DOWNLOAD_FOLDER = Path("downloads").resolve()
 DOWNLOAD_FOLDER.mkdir(exist_ok=True)
 # Keep a thread free for health checks on a small single-worker Render instance.
 extraction = Lock()
+jobs = Downloads(extraction)
 
 
 @app.route("/")
 def home():
     return render_template("index.html")
+
+
+def attachment(path, name, folder):
+    response = send_file(path, as_attachment=True, download_name=name,
+                         conditional=False, etag=False)
+    response.cache_control.no_store = True
+    # Werkzeug closes the file wrapper before invoking close callbacks.
+    response.direct_passthrough = False
+    response.call_on_close(folder.cleanup)
+    return response
+
+
+@app.post("/jobs")
+@app.post("/jobs/status")
+@app.post("/jobs/file")
+def background_download():
+    headers = {"Cache-Control": "no-store"}
+    try:
+        if request.args or request.headers.get("Sec-Fetch-Site") == "cross-site":
+            raise DownloadError("Invalid request.", 400)
+        if request.path == "/jobs/file":
+            if (request.mimetype != "application/x-www-form-urlencoded"
+                    or set(request.form) != {"token"} or len(request.form.getlist("token")) != 1):
+                raise DownloadError("Invalid download request.", 400)
+            job = jobs.lookup(request.form["token"], claim=True)
+            try:
+                return attachment(job.path, job.name, job.folder)
+            except Exception:
+                job.folder.cleanup()
+                raise DownloadError("The prepared file is unavailable.", 410) from None
+
+        data = request.get_json(silent=True)
+        fields = {"url", "quality"} if request.path == "/jobs" else {"token"}
+        if (not isinstance(data, dict) or set(data) != fields
+                or not all(isinstance(value, str) for value in data.values())):
+            raise DownloadError("Invalid download request.", 400)
+        if request.path == "/jobs/status":
+            result, status = jobs.lookup(data["token"])
+            return result, status, headers
+        identifier = video_id(data["url"])
+        if data["quality"] not in QUALITIES:
+            raise DownloadError("Choose one of the listed formats.", 400)
+        fetch = demo.trailer if identifier == demo.VIDEO else fetch_media
+        token = jobs.start(fetch, identifier, data["quality"], DOWNLOAD_FOLDER)
+        return {"token": token}, 202, headers
+    except DownloadError as exc:
+        if request.path == "/jobs/file":
+            return render_template("error.html", message=str(exc)), exc.status, headers
+        return {"state": "failed", "message": str(exc)}, exc.status, headers
 
 
 @app.route("/download")
@@ -50,13 +105,7 @@ def download():
                     for label, who in (("worker", resource.RUSAGE_SELF), ("child", resource.RUSAGE_CHILDREN)):
                         print(f"staging {label} peak {resource.getrusage(who).ru_maxrss / 1024:.1f} MiB",
                               flush=True)
-        response = send_file(path, as_attachment=True, download_name=name,
-                             conditional=False, etag=False)
-        response.cache_control.no_store = True
-        # Werkzeug closes the file wrapper before invoking close callbacks.
-        response.direct_passthrough = False
-        response.call_on_close(job.cleanup)
-        return response
+        return attachment(path, name, job)
     except DownloadError as exc:
         message, status = str(exc), exc.status
     except OSError:

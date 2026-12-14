@@ -4,6 +4,7 @@ const qualityModal = document.getElementById('quality-modal');
 const submitButton = document.getElementById('submit-button');
 const helper = document.getElementById('helper-text');
 const hint = helper.textContent;
+const demoId = 'HOfdboHvshg';
 
 function videoId(value) {
     try {
@@ -33,26 +34,100 @@ downloadForm.addEventListener('input', clearHint);
 downloadForm.addEventListener('reset', clearHint);
 downloadForm.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (submitButton.disabled) return;
     if (!videoId(urlInput.value.trim())) {
         helper.textContent = 'Enter a valid YouTube video link.';
         urlInput.focus();
         return;
     }
+    const demo = videoId(urlInput.value.trim()) === demoId;
+    document.getElementById('demo-source').hidden = !demo;
+    document.getElementById('quality-hint').hidden = demo;
     qualityModal.style.display = 'flex';
     qualityModal.querySelector('.quality-btn').focus();
 });
+
+function useDemo() {
+    if (submitButton.disabled) return;
+    urlInput.value = 'https://www.youtube.com/watch?v=' + demoId;
+    helper.textContent = 'Demo selected. The file comes from Blender’s original release.';
+    downloadForm.requestSubmit();
+}
+
+document.getElementById('demo-link').addEventListener('click', event => {
+    event.preventDefault();
+    useDemo();
+});
+if (new URLSearchParams(location.search).get('demo') === 'sintel') useDemo();
 
 function closeQualityModal() {
     qualityModal.style.display = 'none';
     submitButton.focus();
 }
 
-function downloadVideo(quality) {
+async function postJSON(path, data) {
+    const response = await fetch(path, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data),
+        cache: 'no-store',
+        credentials: 'omit'
+    });
+    const result = await response.json();
+    if (!response.ok) {
+        helper.textContent = result.message || 'Could not prepare the file. Please try again later.';
+        return null;
+    }
+    return result;
+}
+
+function saveFile(token) {
+    // Use the browser download manager without buffering the video in JavaScript.
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/jobs/file';
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'token';
+    input.value = token;
+    form.append(input);
+    document.body.append(form);
+    form.submit();
+    form.remove();
+}
+
+async function downloadVideo(quality) {
     closeQualityModal();
     const id = videoId(urlInput.value.trim());
-    if (!id || !['480p', '720p', '1080p', 'audio'].includes(quality)) return;
+    if (submitButton.disabled || !id || !['480p', '720p', '1080p', 'audio'].includes(quality)) return;
     const url = 'https://youtu.be/' + id;
-    window.open('/download?' + new URLSearchParams({url, quality}), '_blank', 'noopener,noreferrer');
+    const label = submitButton.textContent;
+    const reset = downloadForm.querySelector('[type=reset]');
+    submitButton.disabled = reset.disabled = urlInput.readOnly = true;
+    submitButton.textContent = 'Preparing…';
+    helper.textContent = 'Checking available formats… Keep this tab open.';
+    try {
+        const job = await postJSON('/jobs', {url, quality});
+        if (!job) return;
+        const deadline = Date.now() + 16 * 60 * 1000;
+        while (Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 1300));
+            const status = await postJSON('/jobs/status', {token: job.token});
+            if (!status) return;
+            if (status.state === 'ready') {
+                saveFile(job.token);
+                helper.textContent = 'File ready. Check your browser’s downloads.';
+                return;
+            }
+            helper.textContent = status.message + ' Keep this tab open.';
+        }
+        helper.textContent = 'Preparation took too long. Try a shorter video.';
+    } catch {
+        helper.textContent = 'Lost contact with StreamVault. Check your connection and try later.';
+    } finally {
+        submitButton.disabled = reset.disabled = urlInput.readOnly = false;
+        submitButton.textContent = label;
+    }
 }
 
 qualityModal.addEventListener('click', (event) => {

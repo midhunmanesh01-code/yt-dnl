@@ -53,6 +53,10 @@ def failure(error, local=False):
             "YouTube rejected playback from this network. Check playback on your own device.", 403)
     if mentions("not a bot", "not a robot", "captcha", "verify your", "verification",
                 "unusual traffic", "confirm your identity", "too many requests", "http error 429"):
+        if not local:
+            return DownloadError(
+                "YouTube requested verification or rate-limited the StreamVault server. "
+                "Please try later. Signing in on this page cannot resolve this check.", 429)
         return DownloadError(
             "YouTube requested verification or limited requests. Open YouTube in your browser, "
             "complete any checks and try again later.", 429)
@@ -157,7 +161,7 @@ def reject_live(info, *, incomplete=False):
         raise DownloadError("Wait for the live stream to finish and become available as a video.", 422)
 
 
-def download(identifier, quality, directory, browser=None):
+def download(identifier, quality, directory, browser=None, *, progress=None):
     if not VIDEO_ID.fullmatch(identifier):
         raise DownloadError("Invalid YouTube video ID.", 400)
     opts = options(directory, quality)
@@ -165,6 +169,9 @@ def download(identifier, quality, directory, browser=None):
         opts["cookiesfrombrowser"] = browser
     else:
         opts["match_filter"] = reject_live
+        if progress:
+            opts["progress_hooks"] = [progress]
+            opts["max_filesize"] = 512 * 1024 * 1024
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             if browser:

@@ -93,6 +93,10 @@
               <button id="submit-button" type="submit">Download YT Video</button>
             </div>
           </form>
+          <p class="helper-text">
+            <a class="text-link" href="/?demo=sintel#tool" id="demo-link">Try the Sintel trailer</a>
+            · Demo from Blender’s licensed original
+          </p>
         </section>
       </section>
 
@@ -182,7 +186,13 @@
           <button class="modal-close" aria-label="Close dialog" onclick="closeQualityModal()">×</button>
         </div>
         <div class="modal-body">
-          <p class="helper-text">Video quality is capped at your selection. The file name shows the available resolution.</p>
+          <p class="helper-text" id="quality-hint">Video quality is capped at your selection. The file name shows the available resolution.</p>
+          <p class="helper-text" id="demo-source" hidden>
+            This demo uses the original trailer from
+            <a href="https://durian.blender.org/download/" class="text-link">© Blender Foundation</a>
+            under <a class="text-link" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+            StreamVault repackages it as MP4 or audio.
+          </p>
           <div class="quality-options">
             <button class="quality-btn" onclick="downloadVideo('480p')">480p</button>
             <button class="quality-btn" onclick="downloadVideo('720p')">720p</button>
@@ -193,6 +203,6 @@
       </div>
     </div>
 
-    <script src="{{ url_for('static', filename='script.js', v=2) }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v=3) }}"></script>
   </body>
 </html>

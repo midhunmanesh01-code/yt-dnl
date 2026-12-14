@@ -22,6 +22,12 @@ StreamVault downloads a single YouTube video or audio track with yt-dlp. Only do
 - Paste a public YouTube link, choose the video quality or audio only, and save the attachment. No software installation or account access is required for visitors.
 - Video choices are maximum heights of 480, 720 or 1080 pixels. StreamVault uses the best available stream under that cap, without upscaling. Widescreen videos may be shorter. The file name includes the selected stream's actual height. Audio keeps its original format, typically M4A or WebM.
 
+### Project demonstration
+
+Choose **Try the Sintel trailer** or open [the staging demo](https://streamvault-staging.onrender.com/?demo=sintel#tool). For this [specific trailer](https://www.youtube.com/watch?v=HOfdboHvshg) the quality dialog identifies the source as the [publisher’s original release](https://durian.blender.org/download/). The app checks the file against a known SHA-256 hash, then remuxes the MP4 or extracts the audio. © Blender Foundation | www.sintel.org, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+The sample demonstrates background preparation and browser delivery independently of YouTube availability. All other video IDs go to yt-dlp. A successful sample does not establish that YouTube accepts requests from the host.
+
 ## 🚀 Run the web app
 
 Use Python 3.11 or newer. Install FFmpeg and ffprobe on PATH to merge separate streams. Without these tools, video selection is limited to combined MP4 streams.
@@ -63,7 +69,11 @@ The web app accepts only a public YouTube video URL and a quality choice. It off
 
 ## Storage and testing
 
-Public downloads use separate temporary directories under `downloads/` in the server's working directory. `GET /storage` returns aggregate temporary usage. Files are removed after response close, disconnect or failure. Forced process termination may leave temporary files.
+The page starts a job with `POST /jobs`, checks its state at `POST /jobs/status` and submits the single-use claim to `POST /jobs/file`. Keep the tab open until the browser starts downloading. Job keys stay in request bodies and page memory. The original synchronous `GET /download` remains available for compatibility.
+
+Use one server process and one instance. Job state is in memory and resets on restart. One extraction can run at a time. At most two completed files may wait for collection. The background transfer checks a 512 MiB limit per track and a 15-minute time limit during download progress callbacks. These checks cannot interrupt a stalled extractor or FFmpeg process.
+
+Public downloads use separate temporary directories under `downloads/` in the server's working directory. `GET /storage` returns aggregate temporary usage. Files are removed after response close, disconnect during transfer or failure. Unclaimed jobs expire five minutes after processing. Forced process termination may leave temporary files.
 
 ```sh
 python -m unittest discover -v
