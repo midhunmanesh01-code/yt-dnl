@@ -115,6 +115,23 @@ class AppTests(unittest.TestCase):
         instance.extract_info.assert_called_once()
         self.assertEqual(list(self.root.iterdir()), [])
 
+    @patch("backend.media.yt_dlp.YoutubeDL")
+    def test_upstream_throttling_wrapped_in_player_failure(self, ydl):
+        instance = ydl.return_value.__enter__.return_value
+
+        def denied(*args, **kwargs):
+            logger = ydl.call_args.args[0]["logger"]
+            logger.warning("Unable to download: HTTP Error 403 PRIVATE_MARKER")
+            logger.warning("HTTP Error 429 PRIVATE_MARKER")
+            raise RuntimeError("Failed to extract any player response")
+
+        instance.extract_info.side_effect = denied
+        response = self.client.get("/download", query_string={"url": URL, "quality": "720p"})
+        self.assertEqual(response.status_code, 429)
+        self.assertNotIn("PRIVATE_MARKER", response.text)
+        instance.extract_info.assert_called_once()
+        self.assertEqual(list(self.root.iterdir()), [])
+
     def test_failures(self):
         self.assertEqual(media.failure("All player responses are invalid").status, 403)
         logger = media.QuietLogger()

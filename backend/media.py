@@ -103,8 +103,7 @@ class QuietLogger:
         text = str(message).lower()
         if "account cookies are no longer valid" in text:
             raise failure(message, local=True)
-        if os.getenv("RENDER_SERVICE_NAME") == "streamvault-staging":
-            self.classify(text)
+        self.classify(text)
 
     def classify(self, text):
         self.signals.update(term for term in (
@@ -202,6 +201,13 @@ def download(identifier, quality, directory, browser=None):
             # Fixed categories only. Do not log inputs, headers, URLs or exception text.
             print("staging extraction failure", type(exc).__name__, sorted(logger.signals), flush=True)
         error = failure(exc, local=bool(browser))
+        # yt-dlp can wrap upstream throttling as a generic player-response failure.
+        # Only interpret warnings after the job fails, never abort a usable stream.
+        if error.status == 502:
+            if logger.signals.intersection({"http error 429", "not a bot"}):
+                error = failure("HTTP Error 429")
+            elif "http error 403" in logger.signals:
+                error = failure("HTTP Error 403")
         if error.status == 422 and quality != "audio" and "merge_output_format" not in opts:
             raise DownloadError(
                 "No combined MP4 is available. Install FFmpeg and ffprobe for separate streams "
