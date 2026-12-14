@@ -61,13 +61,12 @@ def failure(error, local=False):
             "Your YouTube session expired. Sign in again in the selected browser profile.", 401)
     if mentions("private video", "members-only", "members only", "join this channel"):
         return DownloadError(
-            "This video requires access. Check that you can play it in your own account "
-            "before using the local companion.", 403)
+            "This video is restricted. Choose a publicly available YouTube video.", 403)
     if mentions("sign in", "login required", "log in", "authentication required", "http error 401"):
         if local:
             return DownloadError(
                 "YouTube did not accept this session. Sign in again and check the selected profile.", 401)
-        return DownloadError("This video requires sign-in. Use the local companion with your own account.", 401)
+        return DownloadError("This video requires sign-in. Choose a public video instead.", 401)
     if mentions("requested format", "no video formats", "no suitable formats", "no formats"):
         return DownloadError(
             "No matching stream is available. Choose another quality or try audio only.", 422)

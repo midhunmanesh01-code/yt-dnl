@@ -1,10 +1,6 @@
 const downloadForm = document.querySelector('.download-form');
 const urlInput = document.getElementById('url-input');
 const qualityModal = document.getElementById('quality-modal');
-const localMode = document.getElementById('local-mode');
-const localSteps = document.getElementById('local-steps');
-const command = document.getElementById('local-command');
-const copyStatus = document.getElementById('copy-status');
 const submitButton = document.getElementById('submit-button');
 const helper = document.getElementById('helper-text');
 const hint = helper.textContent;
@@ -29,16 +25,12 @@ function videoId(value) {
     }
 }
 
-function clearSteps() {
-    localSteps.hidden = true;
-    command.textContent = '';
-    copyStatus.textContent = '';
+function clearHint() {
     helper.textContent = hint;
-    submitButton.textContent = localMode.checked ? 'Choose quality' : 'Download YT Video';
 }
 
-downloadForm.addEventListener('input', clearSteps);
-downloadForm.addEventListener('reset', () => queueMicrotask(clearSteps));
+downloadForm.addEventListener('input', clearHint);
+downloadForm.addEventListener('reset', clearHint);
 downloadForm.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!videoId(urlInput.value.trim())) {
@@ -59,26 +51,9 @@ function downloadVideo(quality) {
     closeQualityModal();
     const id = videoId(urlInput.value.trim());
     if (!id || !['480p', '720p', '1080p', 'audio'].includes(quality)) return;
-    // Only the validated, fixed-length ID and allowlisted quality reach the command.
     const url = 'https://youtu.be/' + id;
-    if (localMode.checked) {
-        command.textContent = 'python companion.py "' + url + '" ' + quality;
-        copyStatus.textContent = '';
-        localSteps.hidden = false;
-        document.getElementById('local-title').focus();
-        return;
-    }
     window.open('/download?' + new URLSearchParams({url, quality}), '_blank', 'noopener,noreferrer');
 }
-
-document.getElementById('copy-command').addEventListener('click', async () => {
-    try {
-        await navigator.clipboard.writeText(command.textContent);
-        copyStatus.textContent = 'Command copied.';
-    } catch {
-        copyStatus.textContent = 'Select and copy the command above.';
-    }
-});
 
 qualityModal.addEventListener('click', (event) => {
     if (event.target === qualityModal) closeQualityModal();

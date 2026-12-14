@@ -67,7 +67,7 @@
           <div class="badge">Tools</div>
           <h1 id="title">YouTube Video Downloader</h1>
           <p class="subtitle">
-            Save video as MP4 or download just the audio. Public videos need no sign-in. For videos that require your account, use the local companion on your computer.
+            Paste a public YouTube link, choose a quality and save the video as MP4 or download just the audio.
           </p>
         </div>
 
@@ -88,35 +88,11 @@
               />
               <p id="helper-text" class="helper-text" role="status">Paste a link to a single YouTube video.</p>
             </div>
-            <label class="local-option">
-              <input id="local-mode" type="checkbox" aria-describedby="local-help" />
-              <span>Use my browser session</span>
-            </label>
-            <p id="local-help" class="helper-text">Optional desktop companion. You approve access on your computer for each download.</p>
             <div class="button-row">
               <button class="button-secondary" type="reset">Reset</button>
               <button id="submit-button" type="submit">Download YT Video</button>
             </div>
           </form>
-          <section id="local-steps" hidden aria-labelledby="local-title">
-            <h3 id="local-title" tabindex="-1">Continue on your computer</h3>
-            <p class="helper-text">Your video link stays in this tab. Run the command from the extracted companion folder.</p>
-            <details>
-              <summary>First time? Set up the companion</summary>
-              <ol class="helper-text">
-                <li>Install Python 3.11+ and FFmpeg with ffprobe.</li>
-                <li><a href="{{ url_for('companion_bundle') }}" download>Download the companion ZIP</a>, extract it and open a terminal in that folder.</li>
-                <li>Create the environment with <code>python -m venv .venv</code>. On macOS or Linux, use <code>python3</code> if needed.</li>
-                <li>Activate it in each terminal with <code>.venv\Scripts\Activate.ps1</code> in PowerShell or <code>source .venv/bin/activate</code> on macOS and Linux.</li>
-                <li>Install the dependencies once with <code>python -m pip install -r media-requirements.txt</code>. This includes Deno.</li>
-              </ol>
-            </details>
-            <code id="local-command"></code>
-            <button class="button-secondary" type="button" id="copy-command">Copy command</button>
-            <p id="copy-status" role="status" class="helper-text"></p>
-            <p class="helper-text">Choose your own signed-in browser profile in the terminal. Review the video and type YES to allow access once. Find the file in Downloads.</p>
-          </section>
-          
         </section>
       </section>
 
@@ -217,6 +193,6 @@
       </div>
     </div>
 
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v=2) }}"></script>
   </body>
 </html>

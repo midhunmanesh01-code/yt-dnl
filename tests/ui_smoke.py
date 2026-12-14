@@ -18,26 +18,22 @@ def check(browser, width, height, origin):
     page.add_init_script("window.open = (url) => { window.openedUrl = url; };")
     page.goto(origin)
     page.locator("#url-input").fill("https://youtu.be/abcdefghijk?ignored=123")
-    page.locator("#local-mode").check()
+    assert not page.locator("#local-mode, #local-steps, a[href*='companion']").count()
     page.locator("#submit-button").click()
     page.keyboard.press("Escape")
     assert not page.locator("#quality-modal").is_visible()
-    page.locator("#submit-button").click()
-    page.get_by_role("button", name="1080p").click()
-    assert page.locator("#local-command").text_content() == 'python companion.py "https://youtu.be/abcdefghijk" 1080p'
-    page.locator("summary").click()
     assert not page.evaluate("window.openedUrl")
     assert all("abcdefghijk" not in url and "/download" not in url for url in requests)
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.get_by_role("button", name="Reset").click()
-    assert not page.locator("#local-steps").is_visible()
-    assert not page.locator("#local-mode").is_checked()
+    assert not page.locator("#url-input").input_value()
     page.locator("#url-input").fill("https://www.youtube.com/watch?v=abcdefghijk")
-    page.locator("#submit-button").click()
-    page.get_by_role("button", name="Audio Only").click()
-    target = urlsplit(page.evaluate("window.openedUrl"))
-    assert target.path == "/download"
-    assert parse_qs(target.query) == {"url": ["https://youtu.be/abcdefghijk"], "quality": ["audio"]}
+    for quality in ("480p", "720p", "1080p", "audio"):
+        page.locator("#submit-button").click()
+        page.get_by_role("button", name="Audio Only" if quality == "audio" else quality).click()
+        target = urlsplit(page.evaluate("window.openedUrl"))
+        assert target.path == "/download"
+        assert parse_qs(target.query) == {"url": ["https://youtu.be/abcdefghijk"], "quality": [quality]}
     assert not errors, errors
     print(f"{width}x{height} passed")
     page.close()

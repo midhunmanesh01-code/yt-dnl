@@ -19,8 +19,7 @@
 
 StreamVault downloads a single YouTube video or audio track with yt-dlp. Only download media you own or have permission to save.
 
-- **Public mode** runs on Flask and sends the result as a browser attachment. No sign-in is required.
-- **Use my browser session** prepares a command in the tab. The optional companion runs on the user's desktop and downloads directly from YouTube. The website receives neither the video selection in this mode nor browser session data.
+- Paste a public YouTube link, choose the video quality or audio only, and save the attachment. No software installation or account access is required for visitors.
 - Video choices are maximum heights of 480, 720 or 1080 pixels. StreamVault uses the best available stream under that cap, without upscaling. Widescreen videos may be shorter. The file name includes the selected stream's actual height. Audio keeps its original format, typically M4A or WebM.
 
 ## 🚀 Run the web app
@@ -34,7 +33,7 @@ python -m pip install -r requirements.txt
 python backend/app.py
 ```
 
-Open [StreamVault locally](http://127.0.0.1:5000). Leave the session checkbox clear for public downloads.
+Open [StreamVault locally](http://127.0.0.1:5000).
 
 ### Render staging
 
@@ -56,28 +55,15 @@ python -m backend.check_runtime && exec gunicorn backend.app:app --bind 0.0.0.0:
 
 Check the **runtime** logs after startup for FFmpeg, ffprobe and `StreamVault runtime OK` with yt-dlp, EJS and Deno versions. A failed check stops startup. Keep a single worker on small instances. Each worker allows one active extraction while serving health checks and completed files. A busy server returns HTTP 503. Public jobs reject live and upcoming streams. The Gunicorn worker timeout does not enforce a per-download time limit.
 
-Both modes install `backend/media-requirements.txt`. It pins Deno and uses [yt-dlp's default extras](https://github.com/yt-dlp/yt-dlp/wiki/EJS) for the matching EJS package. The Python API points directly to the installed Deno executable. Update and retest these dependencies together. The downloader uses yt-dlp's own YouTube client selection.
+The server installs `backend/media-requirements.txt`. It pins Deno and uses [yt-dlp's default extras](https://github.com/yt-dlp/yt-dlp/wiki/EJS) for the matching EJS package. The Python API points directly to the installed Deno executable. Update and retest these dependencies together. The downloader uses yt-dlp's own YouTube client selection.
 
-## Optional desktop companion
+## Privacy and troubleshooting
 
-1. Paste a video link and choose **Use my browser session**. Choose a quality. The command includes only a validated YouTube ID and quality.
-2. Open **First time? Set up the companion**, download the ZIP from a trusted StreamVault deployment and extract it. It contains `companion.py`, `media.py` and `media-requirements.txt`. You can also run the same files from the repository's `backend` directory.
-3. Install Python and FFmpeg as above. Open a terminal in the extracted folder, create and activate a virtual environment, then run `python -m pip install -r media-requirements.txt` once.
-4. Run the displayed command in that terminal. For example, for the Blender Foundation's [Sintel trailer](https://www.youtube.com/watch?v=HOfdboHvshg), run `python companion.py "https://youtu.be/HOfdboHvshg" 720p`.
-5. Choose your own browser and enter the **folder name** of your dedicated YouTube profile. Use the last component of the root directory in Firefox's `about:profiles` or the profile path in Chromium's version page. Firefox uses the default, non-container session. Chrome, Chromium, Brave and Edge support depends on OS and browser protections.
-6. Review the selection and type `YES` for this download only. Any other answer cancels before browser access. Find the completed file in your home directory's `Downloads` folder. Duplicate titles get a numeric suffix.
-
-### Privacy and troubleshooting
-
-- The companion calls yt-dlp's documented [browser authentication option](https://github.com/yt-dlp/yt-dlp#filesystem-options) locally. yt-dlp may read cookies for all sites in the chosen profile and use temporary local copies. Use a dedicated profile with only your own YouTube account. Session data goes to the relevant service during authentication. StreamVault does not export cookies, save them to a database, log them or upload them to Render.
-- Use a private OS account. Never use a shared profile, a developer account or anyone else's session. Do not paste credentials or cookie data into StreamVault. The companion runs one job and exits. It starts no listening service.
-- If the session is missing or expired, reopen the selected profile and sign in on YouTube. For locked profiles, close the browser and try again or use a dedicated Firefox profile. Browser restrictions may prevent access. There is no fallback to another profile.
-- For verification or rate limits, stop, check YouTube directly and wait before retrying. Signed-in downloads may result in account restrictions. StreamVault disables extractor retries and limits ordinary file and fragment retries to two.
-- For unavailable formats, check playback, FFmpeg and stream availability. Private videos still require permission. Local mode cannot guarantee access.
+The web app accepts only a public YouTube video URL and a quality choice. It offers no sign-in, cookie upload or companion download. Never submit session information. For verification or rate limits, stop and wait. StreamVault disables extractor retries and limits ordinary file and fragment retries to two.
 
 ## Storage and testing
 
-Public downloads use separate temporary directories under `downloads/` in the server's working directory. `GET /storage` returns aggregate temporary usage. Files are removed after response close, disconnect or failure. Local jobs use a temporary directory inside Downloads and retain only the completed file. Forced process termination may leave temporary files.
+Public downloads use separate temporary directories under `downloads/` in the server's working directory. `GET /storage` returns aggregate temporary usage. Files are removed after response close, disconnect or failure. Forced process termination may leave temporary files.
 
 ```sh
 python -m unittest discover -v
@@ -87,8 +73,6 @@ python -m tests.live_public
 The first command runs offline tests with generated clips, a loopback server and simulated browser access. FFmpeg and ffprobe are needed for the transfer tests. The second is opt-in and downloads the [Blender Foundation's open movie trailer](https://durian.blender.org/about/) from YouTube at all four settings, then checks the streams with ffprobe and removes test files. It stops on the first failure.
 
 For optional browser tests, install Playwright in the test environment with `python -m pip install playwright` and run `python -m tests.ui_smoke` with Chrome installed. The test uses a temporary browser profile.
-
-For a real signed-in acceptance test, use an authorized upload restricted to your own test account on your device. Confirm public mode is denied. Run the companion for each quality. Inspect the saved files locally with `ffprobe -v error -show_entries stream=codec_type,width,height,codec_name -of json "FILE"`. Confirm sign-out prevents a new transfer. Do not share session data or debug logs.
 
 ---
 

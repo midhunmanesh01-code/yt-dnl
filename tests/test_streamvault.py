@@ -1,12 +1,9 @@
 import io
-import subprocess
-import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from zipfile import ZipFile
 
 from backend import app, companion, media
 
@@ -55,16 +52,13 @@ class AppTests(unittest.TestCase):
                 media.reject_live({"live_status": status})
         self.assertIsNone(media.reject_live({"live_status": "was_live"}))
 
-    def test_zip_allowlist(self):
-        with self.client.get("/companion.zip") as response, ZipFile(io.BytesIO(response.data)) as bundle:
-            self.assertEqual(sorted(bundle.namelist()), ["companion.py", "media-requirements.txt", "media.py"])
-            for name in bundle.namelist():
-                self.assertEqual(bundle.read(name), (Path(app.app.root_path) / name).read_bytes())
-            bundle.extractall(self.root)
-        cli = subprocess.run([sys.executable, "companion.py", URL, "720p"], cwd=self.root,
-                             input="firefox\ntest-profile\n\n", text=True, capture_output=True, timeout=20)
-        self.assertEqual(cli.returncode, 0)
-        self.assertIn("Cancelled", cli.stdout)
+    def test_public_interface_has_no_companion(self):
+        self.assertEqual(self.client.get("/companion.zip").status_code, 404)
+        page = self.client.get("/").text.lower()
+        for term in ("companion", "local-mode", "browser session", "copy command"):
+            self.assertNotIn(term, page)
+        for reason in ("sign in", "private video"):
+            self.assertNotIn("companion", str(media.failure(reason)).lower())
 
     @patch("backend.media.shutil.which", return_value=None)
     def test_no_merger_keeps_quality_cap(self, which):

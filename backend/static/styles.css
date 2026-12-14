@@ -266,71 +266,11 @@ input[type="url"]:focus {
   line-height: 1.5;
 }
 
-.local-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 0 6px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.local-option input {
-  flex: none;
-  width: 19px;
-  height: 19px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-#local-steps {
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-  overflow-wrap: anywhere;
-  animation: rise 300ms ease-out;
-}
-
-#local-title {
-  margin: 0 0 10px;
-  font-family: "Space Grotesk", sans-serif;
-}
-
-#local-steps summary,
-#local-steps a,
 .text-link {
   color: #ffc4c0;
   cursor: pointer;
-}
-
-.text-link {
   display: inline-block;
   margin-top: 16px;
-}
-
-#local-steps details,
-#local-steps ol,
-#local-command,
-#copy-status {
-  margin: 14px 0;
-}
-
-#local-steps ol {
-  padding-left: 20px;
-}
-
-#local-steps li + li {
-  margin-top: 8px;
-}
-
-#local-command {
-  display: block;
-  padding: 14px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  line-height: 1.6;
-  user-select: all;
 }
 
 .button-row {
