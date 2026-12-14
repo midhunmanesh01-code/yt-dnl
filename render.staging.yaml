@@ -1,0 +1,11 @@
+# Apply as a NEW Blueprint from feature/user-authentication only.
+services:
+  - type: web
+    name: streamvault-staging
+    runtime: python
+    plan: free
+    branch: feature/user-authentication
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r requirements.txt && python -m pip check && python -m backend.check_runtime
+    startCommand: python -m backend.check_runtime && exec gunicorn backend.app:app --bind 0.0.0.0:$PORT --workers 1 --threads 3 --timeout 180
+    healthCheckPath: /

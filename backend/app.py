@@ -2,6 +2,7 @@ import os
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
 from zipfile import ZipFile
 
 from flask import Flask, render_template, request, send_file
@@ -14,6 +15,8 @@ else:
 app = Flask(__name__)
 DOWNLOAD_FOLDER = Path("downloads").resolve()
 DOWNLOAD_FOLDER.mkdir(exist_ok=True)
+# Keep a thread free for health checks on a small single-worker Render instance.
+extraction = Lock()
 
 
 @app.route("/")
@@ -36,12 +39,20 @@ def companion_bundle():
 def download():
     job = None
     try:
-        if set(request.args) - {"url", "quality"}:
+        if request.method == "HEAD":
+            return "", 405, {"Allow": "GET, OPTIONS"}
+        if set(request.args) != {"url", "quality"} or any(
+                len(request.args.getlist(key)) != 1 for key in request.args):
             raise DownloadError("Only the video URL and quality are accepted.", 400)
         identifier = video_id(request.args.get("url"))
         quality = request.args.get("quality")
-        job = TemporaryDirectory(dir=DOWNLOAD_FOLDER)
-        path, name = fetch_media(identifier, quality, Path(job.name))
+        if not extraction.acquire(blocking=False):
+            raise DownloadError("Another video is being prepared. Please try again shortly.", 503)
+        try:
+            job = TemporaryDirectory(dir=DOWNLOAD_FOLDER)
+            path, name = fetch_media(identifier, quality, Path(job.name))
+        finally:
+            extraction.release()
         response = send_file(path, as_attachment=True, download_name=name,
                              conditional=False, etag=False)
         response.cache_control.no_store = True

@@ -128,12 +128,20 @@ def options(directory, quality):
     return opts
 
 
+def reject_live(info, *, incomplete=False):
+    # A live stream can hold the only extraction slot and fill temporary storage.
+    if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
+        raise DownloadError("Wait for the live stream to finish and become available as a video.", 422)
+
+
 def download(identifier, quality, directory, browser=None):
     if not VIDEO_ID.fullmatch(identifier):
         raise DownloadError("Invalid YouTube video ID.", 400)
     opts = options(directory, quality)
     if browser:
         opts["cookiesfrombrowser"] = browser
+    else:
+        opts["match_filter"] = reject_live
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             if browser:

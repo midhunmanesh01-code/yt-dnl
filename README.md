@@ -36,9 +36,25 @@ python backend/app.py
 
 Open [StreamVault locally](http://127.0.0.1:5000). Leave the session checkbox clear for public downloads.
 
-### Render
+### Render staging
 
-Keep the repository root as the build context. Use `python -m pip install -r requirements.txt` and the existing Flask entry point `python backend/app.py` from the root. The existing `backend/Procfile` starts the same script when running from that directory. Check `deno --version`, `ffmpeg -version` and `ffprobe -version` in the deployment environment. Deploy only the web app. Never configure a profile, credentials or cookie file on Render.
+Create a **new** Render Blueprint from this repository. Choose branch `feature/user-authentication` and Blueprint Path `render.staging.yaml`. Confirm that the preview creates only one new free service named `streamvault-staging` and changes no existing services. Leave the root directory empty. The Blueprint disables automatic service deploys. Free services share workspace usage limits. Suspend staging after testing.
+
+For a manually created Python web service use the same branch, Python 3.13.13 from `.python-version`, health check `/` and these commands from the repo root. Never configure a profile, credentials or cookie file on Render.
+
+**Build**
+
+```sh
+python -m pip install -r requirements.txt && python -m pip check && python -m backend.check_runtime
+```
+
+**Start**
+
+```sh
+python -m backend.check_runtime && exec gunicorn backend.app:app --bind 0.0.0.0:$PORT --workers 1 --threads 3 --timeout 180
+```
+
+Check the **runtime** logs after startup for FFmpeg, ffprobe and `StreamVault runtime OK` with yt-dlp, EJS and Deno versions. A failed check stops startup. Keep a single worker on small instances. Each worker allows one active extraction while serving health checks and completed files. A busy server returns HTTP 503. Public jobs reject live and upcoming streams. The Gunicorn worker timeout does not enforce a per-download time limit.
 
 Both modes install `backend/media-requirements.txt`. It pins Deno and uses [yt-dlp's default extras](https://github.com/yt-dlp/yt-dlp/wiki/EJS) for the matching EJS package. The Python API points directly to the installed Deno executable. Update and retest these dependencies together. The downloader uses yt-dlp's own YouTube client selection.
 

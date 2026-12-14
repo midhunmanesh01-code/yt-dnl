@@ -106,7 +106,9 @@
               <ol class="helper-text">
                 <li>Install Python 3.11+ and FFmpeg with ffprobe.</li>
                 <li><a href="{{ url_for('companion_bundle') }}" download>Download the companion ZIP</a>, extract it and open a terminal in that folder.</li>
-                <li>Install the dependencies once with <code>python -m pip install -r media-requirements.txt</code> in a virtual environment.</li>
+                <li>Create the environment with <code>python -m venv .venv</code>. On macOS or Linux, use <code>python3</code> if needed.</li>
+                <li>Activate it in each terminal with <code>.venv\Scripts\Activate.ps1</code> in PowerShell or <code>source .venv/bin/activate</code> on macOS and Linux.</li>
+                <li>Install the dependencies once with <code>python -m pip install -r media-requirements.txt</code>. This includes Deno.</li>
               </ol>
             </details>
             <code id="local-command"></code>

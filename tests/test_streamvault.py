@@ -29,6 +29,10 @@ class AppTests(unittest.TestCase):
 
     @patch("backend.media.yt_dlp.YoutubeDL")
     def test_bad_requests_never_reach_downloader(self, ydl):
+        self.assertEqual(self.client.head("/download", query_string={
+            "url": URL, "quality": "720p"}).status_code, 405)
+        self.assertEqual(self.client.get("/download", query_string={
+            "url": URL, "quality": ["720p", "audio"]}).status_code, 400)
         for params in ({}, {"url": URL}, {"url": URL, "quality": "720p/best"},
                        {"url": "https://youtu.be.example/" + ID, "quality": "720p"},
                        {"url": "https://name@youtu.be/" + ID, "quality": "720p"},
@@ -38,6 +42,18 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.post("/download").status_code, 405)
         ydl.assert_not_called()
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_busy_server_and_live_streams(self):
+        with app.extraction:
+            response = self.client.get("/download", query_string={"url": URL, "quality": "480p"})
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertFalse(app.extraction.locked())
+        self.assertEqual(list(self.root.iterdir()), [])
+        for status in ("is_live", "is_upcoming"):
+            with self.assertRaisesRegex(media.DownloadError, "live stream"):
+                media.reject_live({"live_status": status})
+        self.assertIsNone(media.reject_live({"live_status": "was_live"}))
 
     def test_zip_allowlist(self):
         with self.client.get("/companion.zip") as response, ZipFile(io.BytesIO(response.data)) as bundle:
