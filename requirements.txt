@@ -8,5 +8,3 @@ MarkupSafe==3.0.3
 Werkzeug==3.1.9
 gunicorn==27.0.1
 -r backend/media-requirements.txt
-pytubefix==11.4.0
-psutil==7.2.2
