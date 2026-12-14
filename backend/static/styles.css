@@ -207,6 +207,7 @@ body::before {
 
 .tool-card {
   padding: 28px;
+  min-width: 0;
 }
 
 .card-head {
@@ -235,7 +236,7 @@ body::before {
   gap: 10px;
 }
 
-input {
+input[type="url"] {
   width: 100%;
   min-width: 0;
   height: 60px;
@@ -254,7 +255,7 @@ input::placeholder {
   color: #7e8798;
 }
 
-input:focus {
+input[type="url"]:focus {
   border-color: rgba(255, 59, 48, 0.72);
   box-shadow: 0 0 0 4px rgba(255, 59, 48, 0.12);
 }
@@ -265,10 +266,21 @@ input:focus {
   line-height: 1.5;
 }
 
+.text-link {
+  color: #ffc4c0;
+  cursor: pointer;
+  display: inline-block;
+  margin-top: 16px;
+}
+
 .button-row {
   display: flex;
   gap: 12px;
   margin-top: 22px;
+}
+
+.button-row button {
+  min-width: 0;
 }
 
 button {
@@ -568,6 +580,8 @@ button[type="reset"] {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
   max-width: 400px;
   width: 90%;
+  max-height: 94vh;
+  overflow-y: auto;
   animation: modalSlideUp 300ms ease-out;
 }
 
@@ -603,6 +617,8 @@ button[type="reset"] {
   padding: 0;
   width: 32px;
   height: 32px;
+  min-height: 32px;
+  flex-shrink: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
@@ -624,6 +640,7 @@ button[type="reset"] {
 }
 
 .quality-options {
+  margin-top: 16px;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
@@ -655,7 +672,7 @@ button[type="reset"] {
 
 .about-footer {
     text-align: center;
-    padding: auto 20px;
+    padding: 0 20px;
     margin-top: 50px;
     border-top: 1px solid rgba(245, 245, 245, 0.3);
 }

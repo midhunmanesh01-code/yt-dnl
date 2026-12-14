@@ -1,256 +1,189 @@
-from flask import Flask, request, jsonify, render_template, send_file, after_this_request
-import yt_dlp
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlsplit
 import os
+import re
+
+from flask import Flask, render_template, request, send_file
+from werkzeug.exceptions import RequestedRangeNotSatisfiable
+import yt_dlp
+from yt_dlp.utils import sanitize_filename
+
 
 app = Flask(__name__)
-
-DOWNLOAD_FOLDER = "downloads"
-
-if not os.path.exists(DOWNLOAD_FOLDER):
-    os.makedirs(DOWNLOAD_FOLDER)
+DOWNLOAD_FOLDER = Path("downloads").resolve()
+DOWNLOAD_FOLDER.mkdir(exist_ok=True)
+QUALITIES = ("480p", "720p", "1080p", "audio")
 
 
-@app.route('/')
-def home():
-    return render_template('index.html')
-
-
-@app.route('/download')
-def download():
-
-    url = request.args.get('url')
-    quality = request.args.get('quality')
-
-    if quality == 'audio':
-
-        ydl_opts = {
-            'format': 'bestaudio',
-            'outtmpl': f'{DOWNLOAD_FOLDER}/%(title)s.%(ext)s',
-            'http_headers': {
-                'User-Agent': (
-                    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                    'AppleWebKit/537.36 (KHTML, like Gecko) '
-                    'Chrome/120.0.0.0 Safari/537.36'
-                ),
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.5',
-            },
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['android']
-                }
-            },
-
-            'geo_bypass': True,
-            'noplaylist': True,
-            'quiet': True,
-            'no_warnings': True,
-            'retries': 5,
-            'extractor_retries': 5
-        }
-
-    else:
-
-        height = quality.replace('p', '')
-
-        ydl_opts = {
-            'format': f'bestvideo[height<={height}]+bestaudio/best',
-            'merge_output_format': 'mp4',
-            'outtmpl': f'{DOWNLOAD_FOLDER}/%(title)s.%(ext)s',
-            'http_headers': {
-                'User-Agent': (
-                    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                    'AppleWebKit/537.36 (KHTML, like Gecko) '
-                    'Chrome/120.0.0.0 Safari/537.36'
-                ),
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.5',
-            },
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['android']
-                }
-            },
-
-            'geo_bypass': True,
-            'noplaylist': True,
-            'quiet': True,
-            'no_warnings': True,
-            'retries': 5,
-            'extractor_retries': 5
-        }
-
+def youtube_url(value):
+    """Pass only a validated video ID to the extractor, never a caller's host or parameters."""
+    if not value or len(value) > 4096:
+        return None
     try:
+        url = urlsplit(value)
+    except ValueError:
+        return None
+    if url.scheme not in ("http", "https"):
+        return None
+    host = url.netloc.lower()
+    if host == "youtu.be":
+        identifier = url.path.removeprefix("/").removesuffix("/")
+    elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}:
+        if url.path == "/watch":
+            ids = parse_qs(url.query, keep_blank_values=True).get("v", [])
+            identifier = ids[0] if len(ids) == 1 else ""
+        else:
+            match = re.fullmatch(r"/(?:shorts|embed|live)/([a-zA-Z0-9_-]{11})/?", url.path)
+            identifier = match[1] if match else ""
+    else:
+        return None
+    if re.fullmatch(r"[a-zA-Z0-9_-]{11}", identifier):
+        return "https://www.youtube.com/watch?v=" + identifier
+    return None
 
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            filename = ydl.prepare_filename(info)
 
-        if not os.path.exists(filename):
+class QuietLogger:
+    # Do not forward yt-dlp URLs, headers or exception strings to application logs.
+    throttled = False
 
-            base = os.path.splitext(filename)[0]
+    def debug(self, message):
+        pass
 
-            mp4 = base + '.mp4'
-            webm = base + '.webm'
+    def warning(self, message):
+        if "http error 429" in str(message).lower():
+            self.throttled = True
 
-            if os.path.exists(mp4):
-                filename = mp4
+    error = warning
+    info = debug
 
-            elif os.path.exists(webm):
-                filename = webm
-        
-        @after_this_request
-        def cleanup(response):
-            try:
-                os.remove(filename)
-            except Exception:
-                pass
-            return response
-        
-        return send_file(
-            filename,
-            as_attachment=True
-        )
 
-    except Exception as e:
-        import traceback
+def options(quality, folder):
+    # Keep the production selector, fallback, headers, client and retries.
+    ydl_opts = {
+        'format': 'bestaudio' if quality == 'audio' else
+            f'bestvideo[height<={quality[:-1]}]+bestaudio/best',
+        'outtmpl': str(folder / 'media.%(ext)s'),
+        'http_headers': {
+            'User-Agent': (
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                'AppleWebKit/537.36 (KHTML, like Gecko) '
+                'Chrome/120.0.0.0 Safari/537.36'
+            ),
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.5',
+        },
+        'extractor_args': {
+            'youtube': {
+                'player_client': ['android']
+            }
+        },
 
-        print(traceback.format_exc())   # Shows full error in Render logs
+        'geo_bypass': True,
+        'noplaylist': True,
+        'quiet': True,
+        'no_warnings': True,
+        'retries': 5,
+        'extractor_retries': 5
+    }
+    if quality != "audio":
+        ydl_opts["merge_output_format"] = "mp4"
+    ydl_opts["logger"] = QuietLogger()
+    return ydl_opts
 
-        return """
-        <!DOCTYPE html>
-        <html lang="en">
-        <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Download Failed | StreamVault</title>
 
-            <style>
-                *{
-                    margin:0;
-                    padding:0;
-                    box-sizing:border-box;
-                    font-family:Segoe UI,Tahoma,Geneva,Verdana,sans-serif;
-                }
+def failure(message, status):
+    return render_template("error.html", message=message), status, {"Cache-Control": "no-store"}
 
-                body{
-                    background:#0f172a;
-                    color:white;
-                    display:flex;
-                    justify-content:center;
-                    align-items:center;
-                    height:100vh;
-                    padding:20px;
-                }
 
-                .card{
-                    background:#1e293b;
-                    max-width:650px;
-                    width:100%;
-                    border-radius:18px;
-                    padding:40px;
-                    text-align:center;
-                    box-shadow:0 20px 45px rgba(0,0,0,.45);
-                }
+def download_failure(exc, logger):
+    text = str(exc).lower()
+    if logger.throttled or any(term in text for term in ("http error 429", "too many requests",
+                                                        "not a bot", "verification", "captcha")):
+        return failure("YouTube requested verification or limited requests from this server. Try later.", 429)
+    if any(term in text for term in ("private video", "members-only", "sign in", "http error 403")):
+        return failure("YouTube denied access. Check that the video is public and available.", 403)
+    if "requested format" in text or "no video formats" in text:
+        return failure("That format is unavailable. Try another quality or audio only.", 422)
+    if "video unavailable" in text or "has been removed" in text:
+        return failure("This video is unavailable. Check the link.", 404)
+    if "timed out" in text or "timeout" in text:
+        return failure("The connection to YouTube timed out. Try again later.", 504)
+    if "no space left" in text or "disk full" in text:
+        return failure("Temporary storage is full. Try again later.", 507)
+    if "ffmpeg" in text or "postprocessing" in text:
+        return failure("The server could not process the media. Try another format.", 502)
+    return failure("The download could not be completed. Check the link and try later.", 502)
 
-                .icon{
-                    font-size:70px;
-                    margin-bottom:20px;
-                }
 
-                h1{
-                    margin-bottom:15px;
-                    color:#ff6b6b;
-                }
+@app.route("/")
+def home():
+    return render_template("index.html")
 
-                p{
-                    color:#d1d5db;
-                    line-height:1.7;
-                    margin-bottom:18px;
-                }
 
-                .info{
-                    background:#0f172a;
-                    border-left:5px solid #3b82f6;
-                    padding:16px;
-                    border-radius:10px;
-                    margin:25px 0;
-                    text-align:left;
-                }
+@app.route("/download")
+def download():
+    if request.method == "HEAD":
+        return "", 405, {"Allow": "GET, OPTIONS"}
+    if set(request.args) != {"url", "quality"} or any(
+            len(request.args.getlist(key)) != 1 for key in request.args):
+        return failure("Supply one video URL and one quality.", 400)
+    url = youtube_url(request.args["url"])
+    quality = request.args["quality"]
+    if not url or quality not in QUALITIES:
+        return failure("Choose a single YouTube video and a listed quality.", 400)
 
-                code{
-                    color:#60a5fa;
-                    word-break:break-all;
-                }
+    job = None
+    try:
+        job = TemporaryDirectory(dir=DOWNLOAD_FOLDER)
+        folder = Path(job.name)
+        opts = options(quality, folder)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                predicted = Path(ydl.prepare_filename(info))
+        except Exception as exc:
+            return download_failure(exc, opts["logger"])
 
-                .btn{
-                    display:inline-block;
-                    margin-top:20px;
-                    padding:14px 30px;
-                    background:#2563eb;
-                    color:white;
-                    text-decoration:none;
-                    border-radius:10px;
-                    transition:.25s;
-                    font-weight:600;
-                }
+        # Post-processing can change the extension after filename prediction.
+        candidates = [Path(item["filepath"]) for item in info.get("requested_downloads") or []
+                      if item.get("filepath")]
+        candidates.extend((predicted, folder / "media.mp4", folder / "media.webm"))
+        path = next((p for p in candidates if p.resolve().parent == folder.resolve()
+                     and p.is_file() and p.stat().st_size), None)
+        if not path:
+            return failure("The media file is incomplete. Try another format.", 502)
+        title = sanitize_filename(info.get("title") or "video", restricted=False)
+        title = title.encode("utf-8")[:220].decode("utf-8", "ignore") or "video"
+        response = send_file(path, as_attachment=True, download_name=title + path.suffix)
+        response.cache_control.no_store = True
+        # Close the stream before deleting it, including on a client disconnect.
+        response.direct_passthrough = False
+        response.call_on_close(job.cleanup)
+        job = None
+        return response
+    except RequestedRangeNotSatisfiable:
+        raise
+    except OSError:
+        return failure("Temporary storage is unavailable. Try again later.", 507)
+    except Exception:
+        return failure("Unable to prepare this file. Try another format.", 502)
+    finally:
+        if job is not None:
+            job.cleanup()
 
-                .btn:hover{
-                    background:#1d4ed8;
-                }
 
-            </style>
-        </head>
-        <body>
-        <div class="card">
-        <div class="icon">⚠️</div>
-        <h1>Download Failed</h1>
-        <p>
-        This video couldn't be downloaded because YouTube requested additional verification.
-        </p>
-        <div class="info">
-        <b>Why did this happen?</b>
-        <br><br>
-        Some YouTube videos require additional verification before they can be downloaded from cloud-hosted applications.
-        </div>
-        <p>
-        You can:
-        <br><br>
-        ✅ Try another public video.
-        <br>
-        ✅ Try the official demo video.
-        </p>
-        <p>
-        Demo Video:
-        <br><br>
-        <code>https://www.youtube.com/watch?v=dQw4w9WgXcQ</code>
-        </p>
-        <a class="btn" href="/">⬅ Back to StreamVault</a>
-        </div>
-        </body>
-        </html>
-        """,400
-
-@app.route('/storage')
+@app.route("/storage")
 def storage():
-
     total = 0
+    for root, _, files in os.walk(DOWNLOAD_FOLDER):
+        for name in files:
+            try:
+                total += (Path(root) / name).stat().st_size
+            except FileNotFoundError:
+                pass  # Another response just finished.
+    return f"{total / 1024 / 1024:.2f} MB"
 
-    for root, dirs, files in os.walk("downloads"):
-
-        for file in files:
-
-            path = os.path.join(root, file)
-
-            total += os.path.getsize(path)
-
-    return f"{total/1024/1024:.2f} MB"
 
 if __name__ == "__main__":
-
-    port = int(os.environ.get("PORT", 5000))
-
-    app.run(
-        host="0.0.0.0",
-        port=port
-    )
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))

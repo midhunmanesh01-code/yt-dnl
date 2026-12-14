@@ -1,0 +1,17 @@
+venv/
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+downloads/
+.env
+.env.*
+*cookie*
+*Cookie*
+*.sqlite*
+*.db
+*.log
+*.har
+*.part
+*.info.json
+*.bundle

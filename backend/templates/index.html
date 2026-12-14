@@ -67,42 +67,39 @@
           <div class="badge">Tools</div>
           <h1 id="title">YouTube Video Downloader</h1>
           <p class="subtitle">
-            Download public YouTube videos instantly. Paste a URL, choose the quality and download as MP4/audio. No login, no ads, just fast and easy video downloads.
+            Paste a public YouTube link, choose a quality and save the video as MP4 or download just the audio.
           </p>
         </div>
 
         <section class="tool-card" id="tool" aria-labelledby="panel-title">
           <div class="card-head">
-            <p class="section-label">Post URL *</p>
+            <label class="section-label" for="url-input">Video URL *</label>
             <h2 id="panel-title">Paste YouTube link</h2>
           </div>
 
-          <form class="download-form" action="#" method="post" onsubmit="return false;">
+          <form class="download-form" action="#" method="post" autocomplete="off">
             <div class="field-row">
               <input
                 id="url-input"
                 type="url"
+                required
                 placeholder="https://www.youtube.com/watch?v=VIDEO_ID"
                 aria-describedby="helper-text"
               />
-              <p id="helper-text" class="helper-text">Paste a public YouTube video URL</p>
+              <p id="helper-text" class="helper-text" role="status">Paste a link to a single YouTube video.</p>
             </div>
             <div class="button-row">
               <button class="button-secondary" type="reset">Reset</button>
-              <button type="submit">Download YT Video</button>
+              <button id="submit-button" type="submit">Download YT Video</button>
             </div>
           </form>
-          
         </section>
       </section>
 
       <section class="promo-card" aria-labelledby="promo-title">
         <p class="promo-label">Free tool</p>
         <h2 id="promo-title">Clean UI for downloading public YouTube videos</h2>
-        <p>
-          This website stays focused on the conversion flow only. There is no login wall, no pricing
-          block, and no dashboard filler.
-        </p>
+        <p>Only save content you own or have permission to download. Never paste passwords or browser cookies into this page.</p>
       </section>
 
       <section class="how-grid" id="how-it-works" aria-labelledby="how-title">
@@ -178,13 +175,14 @@
             <p>Created with <span class="heart">♥</span> by Midhun Manesh</p>
     </footer>
 
-    <div id="quality-modal" class="modal-overlay" style="display: none;">
+    <div id="quality-modal" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="quality-title">
       <div class="modal-content">
         <div class="modal-header">
-          <h3>Select Download Quality</h3>
+          <h3 id="quality-title">Select Download Quality</h3>
           <button class="modal-close" aria-label="Close dialog" onclick="closeQualityModal()">×</button>
         </div>
         <div class="modal-body">
+          <p class="helper-text">Available resolutions depend on the video. If separate tracks are unavailable, the original combined stream may have a different resolution.</p>
           <div class="quality-options">
             <button class="quality-btn" onclick="downloadVideo('480p')">480p</button>
             <button class="quality-btn" onclick="downloadVideo('720p')">720p</button>
@@ -195,6 +193,6 @@
       </div>
     </div>
 
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v=2) }}"></script>
   </body>
 </html>
