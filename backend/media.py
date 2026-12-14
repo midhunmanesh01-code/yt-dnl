@@ -1,4 +1,5 @@
 """Single-video downloads shared by Flask and the local companion."""
+import os
 import re
 import shutil
 from pathlib import Path
@@ -47,6 +48,9 @@ def failure(error, local=False):
     def mentions(*terms):
         return any(term in message for term in terms)
 
+    if mentions("all player responses are invalid", "ip is likely being blocked", "ip address is blocked"):
+        return DownloadError(
+            "YouTube rejected playback from this network. Check playback on your own device.", 403)
     if mentions("not a bot", "not a robot", "captcha", "verify your", "verification",
                 "unusual traffic", "confirm your identity", "too many requests", "http error 429"):
         return DownloadError(
@@ -77,6 +81,11 @@ def failure(error, local=False):
         return DownloadError("The connection timed out. Check your connection and try again later.", 504)
     if mentions("http error 403"):
         return DownloadError("YouTube denied this request. Check playback and try again later.", 403)
+    if mentions("not available on this app", "not available on this client", "player response"):
+        return DownloadError("YouTube did not provide a playable stream to this client.", 502)
+    if mentions("certificate verify", "unable to download", "network is unreachable",
+                "name resolution", "connection reset", "connection refused"):
+        return DownloadError("The downloader could not connect to YouTube. Try again later.", 502)
     return DownloadError("Download failed. Check playback on YouTube and try again later.")
 
 
@@ -87,9 +96,25 @@ class QuietLogger:
 
     info = error = debug
 
+    def __init__(self):
+        self.signals = set()
+
     def warning(self, message):
-        if "account cookies are no longer valid" in message.lower():
+        text = str(message).lower()
+        if "account cookies are no longer valid" in text:
             raise failure(message, local=True)
+        if os.getenv("RENDER_SERVICE_NAME") == "streamvault-staging":
+            self.classify(text)
+
+    def classify(self, text):
+        self.signals.update(term for term in (
+            "sign in", "not a bot", "http error 429", "http error 403", "http error 400",
+            "signature solving failed", "challenge solving failed", "no supported javascript",
+            "unable to download", "timed out", "player response", "po token", "no title",
+            "ssl", "certificate", "connection reset", "not available", "blocked", "sabr",
+            "only images", "no formats", "no video", "incomplete data", "no such file",
+            "permission denied", "connection aborted", "network is unreachable", "name resolution",
+        ) if term in text)
 
 
 def options(directory, quality):
@@ -171,6 +196,11 @@ def download(identifier, quality, directory, browser=None):
         for cause in (exc, exc.__context__):
             if isinstance(cause, HTTPError):
                 cause.close()
+        logger = opts["logger"]
+        if not browser and os.getenv("RENDER_SERVICE_NAME") == "streamvault-staging":
+            logger.classify(str(exc).lower())
+            # Fixed categories only. Do not log inputs, headers, URLs or exception text.
+            print("staging extraction failure", type(exc).__name__, sorted(logger.signals), flush=True)
         error = failure(exc, local=bool(browser))
         if error.status == 422 and quality != "audio" and "merge_output_format" not in opts:
             raise DownloadError(

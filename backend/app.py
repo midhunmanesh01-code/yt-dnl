@@ -53,6 +53,16 @@ def download():
             path, name = fetch_media(identifier, quality, Path(job.name))
         finally:
             extraction.release()
+            if os.name == "posix" and os.getenv("RENDER_SERVICE_NAME") == "streamvault-staging":
+                # Cumulative service peak, including Deno and FFmpeg, when available.
+                try:
+                    peak = int(Path("/sys/fs/cgroup/memory.peak").read_text())
+                    print(f"staging memory peak {peak / 1048576:.1f} MiB", flush=True)
+                except (OSError, ValueError):
+                    import resource
+                    for label, who in (("worker", resource.RUSAGE_SELF), ("child", resource.RUSAGE_CHILDREN)):
+                        print(f"staging {label} peak {resource.getrusage(who).ru_maxrss / 1024:.1f} MiB",
+                              flush=True)
         response = send_file(path, as_attachment=True, download_name=name,
                              conditional=False, etag=False)
         response.cache_control.no_store = True

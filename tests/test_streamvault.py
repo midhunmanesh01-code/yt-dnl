@@ -116,6 +116,10 @@ class AppTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_failures(self):
+        self.assertEqual(media.failure("All player responses are invalid").status, 403)
+        logger = media.QuietLogger()
+        logger.classify("http error 403: PRIVATE_MARKER")
+        self.assertEqual(logger.signals, {"http error 403"})
         for reason, status in (("Requested format is not available", 422),
                                ("Your session expired", 401), ("Sign in to continue", 401),
                                ("Private video", 403), ("HTTP Error 429", 429),
