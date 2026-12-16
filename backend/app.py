@@ -1,9 +1,11 @@
 import math
 import os
+from io import BytesIO
 from time import monotonic
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from flask import Flask, render_template, request, send_file
 
@@ -59,6 +61,18 @@ def include_retry_after(response):
 @app.route("/")
 def home():
     return render_template("index.html")
+
+
+@app.get("/companion.zip")
+def companion_bundle():
+    # Identical source files for every visitor. Never walk the project or pack user data.
+    bundle = BytesIO()
+    with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as archive:
+        for name in ("companion.py", "media.py", "media-requirements.txt",
+                     "check_runtime.py", "COMPANION.md"):
+            archive.write(Path(app.root_path) / name, name)
+    bundle.seek(0)
+    return send_file(bundle, download_name="StreamVault-companion.zip", as_attachment=True)
 
 
 def attachment(path, name, folder):

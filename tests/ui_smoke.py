@@ -20,6 +20,10 @@ def fixture(identifier, quality, folder, *, progress):
 
 def check(browser, width, height, origin):
     page = browser.new_page(viewport={"width": width, "height": height})
+    page.add_init_script("""navigator.clipboard.writeText = async text => {
+        if (innerWidth === 320) throw new Error('Clipboard disabled');
+        window.copied = text;
+    }""")
     page.route("https://**/*", lambda route: route.abort())
     requests = []
     errors = []
@@ -30,7 +34,36 @@ def check(browser, width, height, origin):
     assert page.locator("#demo-source").is_visible()
     page.keyboard.press("Escape")
     page.locator("#url-input").fill("https://youtu.be/abcdefghijk?ignored=123")
-    assert not page.locator("#local-mode, #local-steps, a[href*='companion']").count()
+    local = page.locator("#local-mode")
+    assert not local.is_checked()
+    assert not page.locator("#local-steps").is_visible()
+    local.check()
+    for quality in ("480p", "720p", "1080p", "audio"):
+        page.locator("#submit-button").click()
+        assert page.locator("#quality-title").inner_text() == "Choose local quality"
+        page.get_by_role("button", name="Audio Only" if quality == "audio" else quality).click()
+        assert page.locator("#local-steps").is_visible()
+        assert page.locator("#local-command").inner_text() == (
+            'python companion.py "https://youtu.be/abcdefghijk" ' + quality)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.locator("#copy-command").click()
+    page.locator("#copy-status").wait_for(state="visible", timeout=3000)
+    if width == 320:
+        assert "Select and copy" in page.locator("#copy-status").inner_text()
+    else:
+        assert page.evaluate("window.copied") == page.locator("#local-command").inner_text()
+    page.locator("#url-input").fill("https://youtu.be/HOfdboHvshg")
+    assert not page.locator("#local-steps").is_visible()
+    assert not page.locator("#local-command").text_content()
+    assert not page.locator("#demo-link").is_visible()
+    page.locator("#submit-button").click()
+    assert not page.locator("#demo-source").is_visible()
+    page.keyboard.press("Escape")
+    assert all("/jobs" not in url and "/download" not in url and "abcdefghijk" not in url
+               and "HOfdboHvshg" not in url for url in requests)
+    page.get_by_role("button", name="Reset").click()
+    assert not local.is_checked()
+    page.locator("#url-input").fill("https://youtu.be/abcdefghijk")
     page.locator("#submit-button").click()
     assert not page.locator("#demo-source").is_visible()
     page.keyboard.press("Escape")

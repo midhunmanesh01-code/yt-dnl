@@ -2,6 +2,11 @@ const downloadForm = document.querySelector('.download-form');
 const urlInput = document.getElementById('url-input');
 const qualityModal = document.getElementById('quality-modal');
 const submitButton = document.getElementById('submit-button');
+const localMode = document.getElementById('local-mode');
+const localSteps = document.getElementById('local-steps');
+const command = document.getElementById('local-command');
+const copyStatus = document.getElementById('copy-status');
+const publicLabel = submitButton.textContent;
 const helper = document.getElementById('helper-text');
 const hint = helper.textContent;
 const demoId = 'HOfdboHvshg';
@@ -26,12 +31,28 @@ function videoId(value) {
     }
 }
 
-function clearHint() {
-    helper.textContent = hint;
+function updateMode() {
+    localSteps.hidden = true;
+    command.textContent = copyStatus.textContent = '';
+    document.getElementById('demo-info').hidden = localMode.checked;
+    helper.textContent = localMode.checked ? 'Choose a quality to generate a local command. No link is submitted.' : hint;
+    submitButton.textContent = localMode.checked ? 'Choose quality' : publicLabel;
 }
 
-downloadForm.addEventListener('input', clearHint);
-downloadForm.addEventListener('reset', clearHint);
+updateMode();
+downloadForm.addEventListener('input', updateMode);
+downloadForm.addEventListener('reset', () => queueMicrotask(updateMode));
+document.getElementById('copy-command').addEventListener('click', async () => {
+    const text = command.textContent;
+    if (!text) return;
+    try {
+        await navigator.clipboard.writeText(text);
+        if (command.textContent === text) copyStatus.textContent = 'Copied.';
+    } catch {
+        if (command.textContent === text) copyStatus.textContent = 'Select and copy the command above.';
+    }
+});
+
 downloadForm.addEventListener('submit', (event) => {
     event.preventDefault();
     if (submitButton.disabled) return;
@@ -40,7 +61,9 @@ downloadForm.addEventListener('submit', (event) => {
         urlInput.focus();
         return;
     }
-    const demo = videoId(urlInput.value.trim()) === demoId;
+    const demo = !localMode.checked && videoId(urlInput.value.trim()) === demoId;
+    document.getElementById('quality-title').textContent = localMode.checked
+        ? 'Choose local quality' : 'Select Download Quality';
     document.getElementById('demo-source').hidden = !demo;
     document.getElementById('quality-hint').hidden = demo;
     qualityModal.style.display = 'flex';
@@ -101,9 +124,17 @@ async function downloadVideo(quality) {
     const id = videoId(urlInput.value.trim());
     if (submitButton.disabled || !id || !['480p', '720p', '1080p', 'audio'].includes(quality)) return;
     const url = 'https://youtu.be/' + id;
+    if (localMode.checked) {
+        // Never interpolate the original URL or submit a local job to Flask.
+        command.textContent = 'python companion.py "' + url + '" ' + quality;
+        copyStatus.textContent = '';
+        localSteps.hidden = false;
+        document.getElementById('local-title').focus();
+        return;
+    }
     const label = submitButton.textContent;
     const reset = downloadForm.querySelector('[type=reset]');
-    submitButton.disabled = reset.disabled = urlInput.readOnly = true;
+    submitButton.disabled = localMode.disabled = reset.disabled = urlInput.readOnly = true;
     submitButton.textContent = 'Preparing…';
     helper.textContent = 'Checking available formats… Keep this tab open.';
     try {
@@ -125,7 +156,7 @@ async function downloadVideo(quality) {
     } catch {
         helper.textContent = 'Lost contact with StreamVault. Check your connection and try later.';
     } finally {
-        submitButton.disabled = reset.disabled = urlInput.readOnly = false;
+        submitButton.disabled = localMode.disabled = reset.disabled = urlInput.readOnly = false;
         submitButton.textContent = label;
     }
 }
@@ -136,7 +167,7 @@ qualityModal.addEventListener('click', (event) => {
 qualityModal.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeQualityModal();
     if (event.key !== 'Tab') return;
-    const buttons = qualityModal.querySelectorAll('button');
+    const buttons = qualityModal.querySelectorAll('button, :not([hidden]) > a[href]');
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
     if (event.shiftKey && event.target === first) {

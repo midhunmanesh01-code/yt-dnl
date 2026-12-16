@@ -15,7 +15,7 @@ BROWSERS = ("firefox", "chrome", "edge", "brave", "chromium")
 
 
 def consent(identifier, quality):
-    print(f"Video https://www.youtube.com/watch?v={identifier}  •  {quality}")
+    print(f"Video https://www.youtube.com/watch?v={identifier} | {quality}")
     print("Use your own dedicated profile, signed in to YouTube. Only download authorized content.")
     browser = input(f"Browser ({', '.join(BROWSERS)}) > ").strip().lower()
     if browser not in BROWSERS:
@@ -28,8 +28,9 @@ def consent(identifier, quality):
     if not re.fullmatch(r"[\w-][\w. -]{0,127}", profile) or profile.endswith("."):
         raise DownloadError("Enter a profile folder name without a path.")
     print(f"Allow yt-dlp to read cookies from your {browser} profile {profile} for this one download?")
-    print("yt-dlp loads the profile's cookies locally and uses your session with YouTube. "
-          "Nothing is sent to StreamVault. Account use can carry a risk of restrictions.")
+    print("yt-dlp can read cookies for all sites in this profile. Use a dedicated profile. "
+          "Your session is used directly with YouTube and never sent to StreamVault. "
+          "Using your account may lead to restrictions or a ban.")
     if input("Type YES to continue, or press Enter to cancel > ").strip() != "YES":
         return None
     return (browser, profile, None, "none" if browser == "firefox" else None)
@@ -53,6 +54,9 @@ def save(source, destination):
 
 
 def main(argv=None):
+    if os.getenv("RENDER") or os.getenv("RENDER_SERVICE_NAME"):
+        print("Run the companion on your own computer.", file=sys.stderr)
+        return 1
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", help="YouTube video URL")
     parser.add_argument("quality", choices=QUALITIES)
@@ -65,11 +69,11 @@ def main(argv=None):
             return 0
         output = Path.home() / "Downloads"
         output.mkdir(exist_ok=True)
-        print("Downloading on this device…")
+        print("Downloading on this device...")
         with TemporaryDirectory(prefix=".streamvault-", dir=output) as folder:
             source, name = download(identifier, args.quality, Path(folder), browser=browser)
             target = save(source, output / name)
-        print(f"Saved to {target}")
+        print(f"Saved to Downloads: {target.name}")
         return 0
     except (EOFError, KeyboardInterrupt):
         print("Cancelled.")

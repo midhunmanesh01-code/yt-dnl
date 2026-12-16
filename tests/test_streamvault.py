@@ -1,9 +1,15 @@
 import io
+import os
+import subprocess
+import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zipfile import ZipFile
+
+from yt_dlp.cookies import YoutubeDLCookieJar
 
 from backend import app, companion, media
 
@@ -25,7 +31,7 @@ class AppTests(unittest.TestCase):
                     "https://youtube.com/shorts/" + ID, "https://m.youtube.com/live/" + ID):
             self.assertEqual(media.video_id(url), ID)
 
-    @patch("backend.media.PublicYoutubeDL")
+    @patch("backend.media.StreamVaultYoutubeDL")
     def test_bad_requests_never_reach_downloader(self, ydl):
         self.assertEqual(self.client.head("/download", query_string={
             "url": URL, "quality": "720p"}).status_code, 405)
@@ -34,6 +40,8 @@ class AppTests(unittest.TestCase):
         for params in ({}, {"url": URL}, {"url": URL, "quality": "720p/best"},
                        {"url": "https://youtu.be.example/" + ID, "quality": "720p"},
                        {"url": "https://name@youtu.be/" + ID, "quality": "720p"},
+                       {"url": "https://youtube.com/watch?v=" + ID + "&v=", "quality": "720p"},
+                       {"url": URL + "?" + "a" * 4096, "quality": "720p"},
                        {"url": URL, "quality": "audio", "browser": "firefox"},
                        {"url": URL, "quality": "audio", "cookiesfrombrowser": "chrome"}):
             self.assertEqual(self.client.get("/download", query_string=params).status_code, 400)
@@ -53,13 +61,23 @@ class AppTests(unittest.TestCase):
                 media.reject_live({"live_status": status})
         self.assertIsNone(media.reject_live({"live_status": "was_live"}))
 
-    def test_public_interface_has_no_companion(self):
-        self.assertEqual(self.client.get("/companion.zip").status_code, 404)
+    def test_companion_is_opt_in_and_bundle_contains_only_distributable_files(self):
         page = self.client.get("/").text.lower()
-        for term in ("companion", "local-mode", "browser session", "copy command"):
-            self.assertNotIn(term, page)
-        for reason in ("sign in", "private video"):
-            self.assertNotIn("companion", str(media.failure(reason)).lower())
+        self.assertIn('id="local-mode"', page)
+        self.assertIn('href="/companion.zip"', page)
+        self.assertNotIn('type="password"', page)
+        self.assertEqual(self.client.post("/companion.zip").status_code, 405)
+        with self.client.get("/companion.zip") as response:
+            self.assertIn("attachment", response.headers["Content-Disposition"])
+            with ZipFile(io.BytesIO(response.data)) as bundle:
+                self.assertCountEqual(bundle.namelist(), [
+                    "companion.py", "media.py", "check_runtime.py", "media-requirements.txt",
+                    "COMPANION.md"])
+                bundle.extractall(self.root)
+        run = subprocess.run([sys.executable, "companion.py", URL, "720p"], cwd=self.root,
+                             input="firefox\ntest-profile\n\n", text=True, capture_output=True,
+                             timeout=30, check=True)
+        self.assertIn("Cancelled", run.stdout)
 
     @patch("backend.media.shutil.which", return_value=None)
     def test_no_merger_keeps_quality_cap(self, which):
@@ -90,7 +108,7 @@ class AppTests(unittest.TestCase):
             self.assertEqual(self.client.get("/storage").text, "0.00 MB")
             self.assertEqual(list(self.root.iterdir()), [])
 
-    @patch("backend.media.PublicYoutubeDL")
+    @patch("backend.media.StreamVaultYoutubeDL")
     def test_public_challenge_is_sanitized_and_not_retried(self, ydl):
         instance = ydl.return_value.__enter__.return_value
         instance.extract_info.side_effect = RuntimeError("Sign in to confirm you're not a bot PRIVATE_MARKER")
@@ -110,7 +128,7 @@ class AppTests(unittest.TestCase):
         instance.extract_info.assert_called_once()
         self.assertEqual(list(self.root.iterdir()), [])
 
-    @patch("backend.media.PublicYoutubeDL")
+    @patch("backend.media.StreamVaultYoutubeDL")
     def test_upstream_throttling_wrapped_in_player_failure(self, ydl):
         instance = ydl.return_value.__enter__.return_value
 
@@ -154,7 +172,7 @@ class CompanionTests(unittest.TestCase):
         self.enterContext(redirect_stdout(io.StringIO()))
         self.errors = self.enterContext(redirect_stderr(io.StringIO()))
 
-    @patch("backend.media.yt_dlp.YoutubeDL")
+    @patch("backend.media.StreamVaultYoutubeDL")
     def test_no_access_without_explicit_consent_and_profile(self, ydl):
         for answers in (["firefox", "test", ""], ["edge", "Default", "yes"],
                         ["firefox", "../test"], ["firefox", ""], ["unknown"]):
@@ -162,7 +180,7 @@ class CompanionTests(unittest.TestCase):
                 companion.main([URL, "720p"])
         ydl.assert_not_called()
 
-    @patch("backend.media.yt_dlp.YoutubeDL")
+    @patch("backend.media.StreamVaultYoutubeDL")
     def test_unreadable_or_signed_out_stops_before_transfer(self, ydl):
         instance = ydl.return_value.__enter__.return_value
         for browser, profile in (("edge", "Default"), ("chrome", "Profile 2")):
@@ -182,6 +200,51 @@ class CompanionTests(unittest.TestCase):
         self.assertIn("No active", self.errors.getvalue())
         self.assertIn("Cannot open", self.errors.getvalue())
         self.assertNotIn("PRIVATE_MARKER", self.errors.getvalue())
+
+    @patch.dict(os.environ, RENDER="true")
+    @patch("builtins.input")
+    def test_refuse_hosted_execution(self, prompt):
+        self.assertEqual(companion.main([URL, "720p"]), 1)
+        prompt.assert_not_called()
+
+    @patch("backend.media.StreamVaultYoutubeDL.urlopen")
+    @patch("yt_dlp.cookies.extract_cookies_from_browser", return_value=YoutubeDLCookieJar())
+    def test_youtube_extractor_rejects_empty_session_offline(self, browser, network):
+        with TemporaryDirectory() as home, patch.object(Path, "home", return_value=Path(home)), \
+                patch("builtins.input", side_effect=["firefox", "test-profile", "YES"]):
+            self.assertEqual(companion.main([URL, "audio"]), 1)
+            self.assertIn("No active YouTube session", self.errors.getvalue())
+            self.assertFalse(list((Path(home) / "Downloads").iterdir()))
+        browser.assert_called_once()
+        network.assert_not_called()
+
+    def test_local_challenge_warning_is_sanitized(self):
+        logger = media.QuietLogger(local=True)
+        with self.assertRaises(media.DownloadError) as result:
+            logger.warning("Please verify your identity PRIVATE_MARKER")
+        self.assertEqual(result.exception.status, 429)
+        self.assertNotIn("PRIVATE_MARKER", str(result.exception))
+
+    @patch("backend.media.StreamVaultYoutubeDL")
+    def test_local_failure_does_not_leak_or_fall_back(self, ydl):
+        instance = ydl.return_value.__enter__.return_value
+        instance.get_info_extractor.return_value.is_authenticated = True
+        for reason, expected in (("Sign in to confirm you're not a bot", "verification"),
+                                 ("This session has expired", "expired"),
+                                 ("Requested format is not available", "matching stream"),
+                                 ("Private video", "profile lacks access")):
+            with self.subTest(reason=reason), TemporaryDirectory() as home, \
+                    patch.object(Path, "home", return_value=Path(home)), \
+                    patch("builtins.input", side_effect=["firefox", "test-profile", "YES"]):
+                instance.extract_info.reset_mock()
+                self.errors.seek(0)
+                self.errors.truncate()
+                instance.extract_info.side_effect = RuntimeError(reason + " PRIVATE_MARKER")
+                self.assertEqual(companion.main([URL, "720p"]), 1)
+                instance.extract_info.assert_called_once()
+                self.assertIn(expected, self.errors.getvalue())
+                self.assertNotIn("PRIVATE_MARKER", self.errors.getvalue())
+                self.assertEqual(list((Path(home) / "Downloads").iterdir()), [])
 
     def test_existing_file_preserved(self):
         with TemporaryDirectory() as folder:

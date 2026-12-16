@@ -14,3 +14,5 @@ downloads/
 *.har
 *.part
 *.info.json
+*.bundle
+StreamVault-companion*.zip

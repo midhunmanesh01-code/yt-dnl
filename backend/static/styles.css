@@ -273,6 +273,67 @@ input[type="url"]:focus {
   margin-top: 16px;
 }
 
+.local-choice {
+  display: flex;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel-soft);
+  cursor: pointer;
+  font-weight: 600;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.local-choice:has(:checked) {
+  background: var(--accent-soft);
+  border-color: rgba(255, 59, 48, 0.55);
+}
+
+.local-choice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0;
+  accent-color: var(--accent);
+}
+
+.local-choice .helper-text {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+
+#local-steps {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  animation: rise 300ms ease-out both;
+}
+
+#local-steps ol {
+  padding-left: 20px;
+}
+
+#local-steps .text-link {
+  display: inline;
+}
+
+#local-command {
+  display: block;
+  margin: 12px 0;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+#local-steps p {
+  margin-top: 12px;
+}
+
 .button-row {
   display: flex;
   gap: 12px;
