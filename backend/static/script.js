@@ -9,7 +9,6 @@ const reset = downloadForm.querySelector('[type=reset]');
 const publicLabel = submitButton.textContent;
 const helper = document.getElementById('helper-text');
 const hint = helper.textContent;
-const demoId = 'HOfdboHvshg';
 
 function videoId(value) {
     try {
@@ -47,29 +46,18 @@ downloadForm.addEventListener('submit', (event) => {
         urlInput.focus();
         return;
     }
-    const demo = videoId(urlInput.value.trim()) === demoId;
     clearResult();
-    document.getElementById('demo-source').hidden = !demo;
-    document.getElementById('quality-hint').hidden = demo;
-    qualityModal.style.display = 'flex';
+    qualityModal.hidden = false;
     qualityModal.querySelector('.quality-btn').focus();
 });
 
-function useDemo() {
-    if (submitButton.disabled) return;
-    urlInput.value = 'https://www.youtube.com/watch?v=' + demoId;
-    helper.textContent = 'Sintel trailer selected.';
-    downloadForm.requestSubmit();
+qualityModal.querySelector('.modal-close').addEventListener('click', closeQualityModal);
+for (const button of qualityModal.querySelectorAll('[data-quality]')) {
+    button.addEventListener('click', () => downloadVideo(button.dataset.quality));
 }
 
-document.getElementById('demo-link').addEventListener('click', event => {
-    event.preventDefault();
-    useDemo();
-});
-if (new URLSearchParams(location.search).get('demo') === 'sintel') useDemo();
-
 function closeQualityModal() {
-    qualityModal.style.display = 'none';
+    qualityModal.hidden = true;
     submitButton.focus();
 }
 
@@ -128,7 +116,7 @@ qualityModal.addEventListener('click', (event) => {
 qualityModal.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeQualityModal();
     if (event.key !== 'Tab') return;
-    const buttons = qualityModal.querySelectorAll('button, :not([hidden]) > a[href]');
+    const buttons = qualityModal.querySelectorAll('button');
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
     if (event.shiftKey && event.target === first) {

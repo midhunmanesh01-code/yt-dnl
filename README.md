@@ -17,16 +17,16 @@
 
 ## 📖 Overview
 
-Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission to save. **Try the Sintel trailer** uses the same path as any other video. [Sintel](https://durian.blender.org/download/) © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission to save.
 
 ### Provider flow
 
 The browser sends a canonical YouTube link and format directly to the [WebDownloader public API](https://save.brianrianrehan.com/docs). WebDownloader sees the visitor’s network address, processes the media, and retains it under its own settings. No account key or browser session is requested. StreamVault only serves the page and assets on this path.
 
-- The adapter in `backend/static/providers.js` starts a single job, polls status every three seconds and shows only reported progress. The page stops waiting after 15 minutes. Keep the tab open.
+- The download manager can show the provider hostname because the browser receives the signed attachment directly. The adapter in `backend/static/providers.js` starts a single job, polls status every three seconds and shows only reported progress. The page stops waiting after 15 minutes. Keep the tab open.
 - A completed job provides a signed URL. The browser downloads directly from WebDownloader. If the browser blocks initiation or the link expires, **Get a fresh download link** requests an updated URL for that job. Once the provider removes the file, start a new conversion.
 - On an outage the user can choose the StreamVault backup server. Rate limits and access denials stop the request. Never publish a signed URL or token.
-- For rollback, set `STREAMVAULT_PROVIDER=ytdlp` and restart. Unset it to restore the provider. The original command-line companion is retained in source only.
+- For rollback, set `STREAMVAULT_PROVIDER=ytdlp` and restart. Unset it to restore the provider.
 
 ## 🚀 Run the web app
 
@@ -41,9 +41,9 @@ python backend/app.py
 
 Open [StreamVault locally](http://127.0.0.1:5000).
 
-### Render staging
+### Render deployments
 
-Use the existing [streamvault-staging](https://streamvault-staging.onrender.com/) service on `feature/user-authentication`. The reference blueprint disables automatic deploys. Deploy only the reviewed feature commit to this service. Keep production on its existing branch.
+Use the existing [streamvault-staging](https://streamvault-staging.onrender.com/) service on `feature/user-authentication`. The reference blueprint disables automatic deploys. [Production](https://streamvault-e2b4.onrender.com/) follows `main`. Validate staging before merging and check the running production build before testing it.
 
 The configuration uses Python 3.13.13 from `.python-version`, health check `/` and these commands from the repo root. Never configure a profile, credentials or cookie file on Render.
 
@@ -71,7 +71,7 @@ StreamVault stops the public extractor on HTTP 429. Both download routes share a
 
 The backup starts a job with `POST /jobs`, checks its state at `POST /jobs/status` and submits the single-use claim to `POST /jobs/file`. Keep the tab open until the browser starts downloading. Job keys stay in request bodies and page memory. The original synchronous `GET /download` remains available for compatibility.
 
-Use one server process and one instance. Job state is in memory and resets on restart. One extraction can run at a time. At most two completed files may wait for collection. The background transfer checks a 512 MiB limit per track and a 15-minute time limit during download progress callbacks. These checks cannot interrupt a stalled extractor or FFmpeg process.
+Use one server process and one instance. Job state is in memory and resets on restart. One extraction can run at a time. At most two completed files may wait for collection. Both routes set a 512 MiB limit per track. The background transfer also checks byte counts and a 15-minute time limit during download progress callbacks. These checks cannot interrupt a stalled extractor or FFmpeg process.
 
 Backup downloads use separate temporary directories under `downloads/` in the server's working directory. `GET /storage` returns aggregate temporary usage. Files are removed after response close, disconnect during transfer or failure. Unclaimed jobs expire five minutes after processing. Forced process termination may leave temporary files.
 
@@ -80,9 +80,9 @@ python -m unittest discover -v
 python -m tests.live_public
 ```
 
-The first command runs offline tests with generated clips, a loopback server and simulated browser access. FFmpeg and ffprobe are needed for the transfer tests. The second is opt-in and downloads the [Blender Foundation's open movie trailer](https://durian.blender.org/about/) from YouTube at all four settings, then checks the streams with ffprobe and removes test files. It stops on the first failure.
+The first command runs offline tests with generated clips, a loopback server and cookie-free public transfers. FFmpeg and ffprobe are needed for the transfer tests. The second is opt-in and downloads the [Blender Foundation's open movie trailer](https://durian.blender.org/about/) from YouTube at all four settings, then checks the streams with ffprobe and removes test files. It stops on the first failure.
 
-Install Playwright in the test environment with `python -m pip install playwright` and use installed Chrome. Run `python -m tests.ui_smoke` for simulated provider, recovery and fallback checks. For authorized live tests run `python -m tests.live_provider` locally or `python -m tests.live_provider --staging` against the existing deployment. These download Blender’s Big Buck Bunny four times, check automatic browser delivery, stream dimensions, duration, full decode, throughput and application request paths. Use `--formats mp3` for a single case. No production target is supported.
+Install Playwright in the test environment with `python -m pip install playwright` and use installed Chrome. Run `python -m tests.ui_smoke` for simulated provider, recovery and fallback checks. For authorized live tests run `python -m tests.live_provider` locally or `python -m tests.live_provider --staging` against the existing deployment. These download Blender’s Big Buck Bunny four times, check automatic browser delivery, stream dimensions, duration, full decode, throughput and application request paths. Use `--formats mp3` for a single case. Use `--production` only for authorized post-deployment checks. Mobile-sized tests use Chrome touch emulation.
 
 ---
 

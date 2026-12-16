@@ -1,7 +1,6 @@
-"""Single-video downloads shared by Flask and the local companion."""
+"""Single-video downloads for the public yt-dlp fallback."""
 from email.utils import parsedate_to_datetime
 import math
-import os
 import re
 import shutil
 import time
@@ -57,7 +56,7 @@ class StreamVaultYoutubeDL(yt_dlp.YoutubeDL):
                 self.throttled = True
                 self.retry_after = retry_delay(exc.response.headers.get("Retry-After"))
                 exc.close()
-        error = failure("HTTP Error 429", local=bool(self.params.get("cookiesfrombrowser")))
+        error = failure("HTTP Error 429")
         error.retry_after = self.retry_after
         raise error from None
 
@@ -83,7 +82,7 @@ def video_id(url):
     raise DownloadError("Enter a link to a single YouTube video.", 400)
 
 
-def failure(error, local=False):
+def failure(error):
     message = str(error).lower()
 
     def mentions(*terms):
@@ -92,30 +91,16 @@ def failure(error, local=False):
     if mentions("not a bot", "not a robot", "captcha", "verify your", "verification",
                 "unusual traffic", "confirm your identity", "too many requests", "http error 429",
                 "confirm you’re human", "confirm you're human"):
-        if not local:
-            return DownloadError(
-                "YouTube requested verification or rate-limited the StreamVault server. "
-                "Please try later. Signing in on this page cannot resolve this check.", 429)
         return DownloadError(
-            "YouTube requested verification or limited requests. Open YouTube in your browser, "
-            "complete any checks and try again later.", 429)
-    if local and mentions("no longer valid", "session expired", "session has expired",
-                          "cookies expired", "rotated"):
-        return DownloadError(
-            "Your YouTube session expired. Sign in again in the selected browser profile.", 401)
+            "YouTube requested verification or rate-limited the StreamVault server. "
+            "Please try later. Signing in on this page cannot resolve this check.", 429)
     if mentions("all player responses are invalid", "ip is likely being blocked", "ip address is blocked"):
         return DownloadError(
             "YouTube rejected playback from this network. Check playback on your own device.", 403)
     if mentions("private video", "members-only", "members only", "join this channel"):
-        if local:
-            return DownloadError(
-                "This profile lacks access. Check that you can play the video in the selected profile.", 403)
         return DownloadError(
             "This video is restricted. Choose a publicly available video.", 403)
     if mentions("sign in", "login required", "log in", "authentication required", "http error 401"):
-        if local:
-            return DownloadError(
-                "YouTube did not accept this session. Sign in again and check the selected profile.", 401)
         return DownloadError("This video requires sign-in. Choose a publicly available video.", 401)
     if mentions("requested format", "no video formats", "no suitable formats", "no formats"):
         return DownloadError(
@@ -145,32 +130,16 @@ class QuietLogger:
 
     info = error = debug
 
-    def __init__(self, local=False):
-        self.local = local
+    def __init__(self):
         self.signals = set()
 
     def warning(self, message):
         text = str(message).lower()
-        if "account cookies are no longer valid" in text:
-            raise failure(message, local=True)
-        if self.local:
-            error = failure(text, local=True)
-            if error.status == 429:
-                raise error
-        self.classify(text)
-
-    def classify(self, text):
-        self.signals.update(term for term in (
-            "sign in", "not a bot", "http error 429", "http error 403", "http error 400",
-            "signature solving failed", "challenge solving failed", "no supported javascript",
-            "unable to download", "timed out", "player response", "po token", "no title",
-            "ssl", "certificate", "connection reset", "not available", "blocked", "sabr",
-            "only images", "no formats", "no video", "incomplete data", "no such file",
-            "permission denied", "connection aborted", "network is unreachable", "name resolution",
-        ) if term in text)
+        self.signals.update(term for term in ("http error 429", "not a bot", "http error 403")
+                            if term in text)
 
 
-def options(directory, quality, *, local=False):
+def options(directory, quality):
     if quality not in QUALITIES:
         raise DownloadError("Select 480p, 720p, 1080p or audio only.", 400)
     try:
@@ -184,13 +153,14 @@ def options(directory, quality, *, local=False):
         "cachedir": False,
         "quiet": True,
         "noprogress": True,
-        "logger": QuietLogger(local),
+        "logger": QuietLogger(),
         "match_filter": reject_live,
         "retries": 2,
         "fragment_retries": 2,
         "extractor_retries": 0,
         "skip_unavailable_fragments": False,
         "socket_timeout": 25,
+        "max_filesize": 512 * 1024 * 1024,
         "format": "bestaudio",
     }
     if quality == "mp3":
@@ -218,29 +188,15 @@ def reject_live(info, *, incomplete=False):
         raise DownloadError("Wait for the live stream to finish and become available as a video.", 422)
 
 
-def download(identifier, quality, directory, browser=None, *, progress=None):
+def download(identifier, quality, directory, *, progress=None):
     if not VIDEO_ID.fullmatch(identifier):
         raise DownloadError("Invalid YouTube video ID.", 400)
-    opts = options(directory, quality, local=bool(browser))
-    if browser:
-        opts["cookiesfrombrowser"] = browser
+    opts = options(directory, quality)
     if progress:
         opts["progress_hooks"] = [progress]
-        opts["max_filesize"] = 512 * 1024 * 1024
     ydl = None
     try:
         with StreamVaultYoutubeDL(opts) as ydl:
-            if browser:
-                try:
-                    signed_in = ydl.get_info_extractor("Youtube").is_authenticated
-                except Exception:
-                    raise DownloadError(
-                        "Cannot open that browser profile. Check the folder name, close the "
-                        "browser or try a dedicated Firefox profile.", 401) from None
-                if not signed_in:
-                    raise DownloadError(
-                        "No active YouTube session found. Sign in to YouTube in that profile "
-                        "and check that your browser supports local access.", 401)
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={identifier}", download=True)
         result = info["requested_downloads"][0]
         path = Path(result["filepath"])
@@ -258,19 +214,15 @@ def download(identifier, quality, directory, browser=None, *, progress=None):
             if isinstance(cause, HTTPError):
                 cause.close()
         logger = opts["logger"]
-        if not browser and os.getenv("RENDER_SERVICE_NAME") == "streamvault-staging":
-            logger.classify(str(exc).lower())
-            # Fixed categories only. Do not log inputs, headers, URLs or exception text.
-            print("staging extraction failure", type(exc).__name__, sorted(logger.signals), flush=True)
-        error = failure(exc, local=bool(browser))
+        error = failure(exc)
         # yt-dlp can wrap upstream throttling as a generic player-response failure.
         # Only interpret warnings after the job fails, never abort a usable stream.
         if ydl is not None and ydl.throttled is True:
-            error = failure("HTTP Error 429", local=bool(browser))
+            error = failure("HTTP Error 429")
             error.retry_after = ydl.retry_after
         elif error.status == 502:
             if logger.signals.intersection({"http error 429", "not a bot"}):
-                error = failure("HTTP Error 429", local=bool(browser))
+                error = failure("HTTP Error 429")
             elif "http error 403" in logger.signals:
                 error = failure("HTTP Error 403")
         if error.status == 422 and quality not in ("audio", "mp3") and "merge_output_format" not in opts:

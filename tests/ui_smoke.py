@@ -28,6 +28,7 @@ def check(browser, width, height, origin):
             [3000, 1500].includes(ms) ? 250 : ms, ...args);""")
     mode = "ok"
     posts = []
+    stalled = []
     polls = 0
     provider = "https://save.brianrianrehan.com"
 
@@ -45,6 +46,7 @@ def check(browser, width, height, origin):
             assert request.url == provider + "/api/v1/download?wait=false"
             posts.append(request.post_data_json)
             if mode == "timeout":
+                stalled.append(route)
                 return
             if isinstance(mode, int):
                 return route.fulfill(status=mode, headers={**headers, "Retry-After": "90"},
@@ -72,13 +74,16 @@ def check(browser, width, height, origin):
     page.on("request", lambda request: requests.append(request.url))
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(origin)
-    page.locator("#demo-link").click()
-    assert page.locator("#demo-source").is_visible()
-    page.keyboard.press("Escape")
+    assert not page.locator("#demo-link, #demo-source").count()
+    assert not page.locator(".privacy a").is_visible()
+    page.locator(".privacy summary").click()
+    assert page.locator(".privacy a").inner_text() == "WebDownloader"
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.locator(".privacy summary").click()
     page.locator("#url-input").fill("https://youtu.be/abcdefghijk?ignored=123")
     assert not page.locator("#local-mode, #local-steps").count()
     page.locator("#submit-button").click()
-    assert not page.locator("#demo-source").is_visible()
+    assert page.locator("#quality-hint").is_visible()
     page.keyboard.press("Escape")
     assert not posts and page.evaluate("document.documentElement.scrollWidth") <= width
 
@@ -124,6 +129,7 @@ def check(browser, width, height, origin):
     page.evaluate("window.testTimeout = true")
     start("720p")
     expect_message("timed out")
+    stalled.pop().abort()
     page.evaluate("window.testTimeout = false")
     page.get_by_role("button", name="Reset").click()
     assert not page.locator("#url-input").input_value()

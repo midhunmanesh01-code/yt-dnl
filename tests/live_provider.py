@@ -14,6 +14,7 @@ from werkzeug.serving import make_server
 from backend import app
 
 STAGING = "https://streamvault-staging.onrender.com/"
+PRODUCTION = "https://streamvault-e2b4.onrender.com/"
 PROVIDER = "save.brianrianrehan.com"
 VIDEO = "https://www.youtube.com/watch?v=YE7VzlLtp-4"
 SIZES = {"480p": (854, 480), "720p": (1280, 720), "1080p": (1920, 1080), "mp3": None}
@@ -68,6 +69,7 @@ def verify(browser, origin, quality, mobile):
     try:
         page.goto(origin, wait_until="domcontentloaded", timeout=120000)
         assert page.locator('[data-provider="webdownloader"]').count(), "Provider build is not live"
+        assert page.locator(".privacy summary").count() == 1 and not page.locator("#demo-link").count()
         page.locator("#url-input").fill(VIDEO)
         page.locator("#submit-button").click()
         print(quality, "mobile" if mobile else "desktop", "starting", flush=True)
@@ -119,11 +121,13 @@ def test_origin(origin, formats):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--staging", action="store_true")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--staging", action="store_true")
+    target.add_argument("--production", action="store_true")
     parser.add_argument("--formats", nargs="+", choices=SIZES, default=list(SIZES))
     args = parser.parse_args()
-    if args.staging:
-        test_origin(STAGING, args.formats)
+    if args.staging or args.production:
+        test_origin(STAGING if args.staging else PRODUCTION, args.formats)
     else:
         with TemporaryDirectory() as tmp, make_server("127.0.0.1", 0, app.app) as server:
             app.DOWNLOAD_FOLDER = Path(tmp)

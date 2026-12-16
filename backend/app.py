@@ -45,7 +45,15 @@ def youtube_download(*args, **kwargs):
 
 
 @app.after_request
-def include_retry_after(response):
+def response_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if response.mimetype == "text/html":
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+            "form-action 'self'; connect-src 'self' https://save.brianrianrehan.com; "
+            "style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com"
+        )
     if response.status_code == 429:
         remaining = math.ceil(youtube_resume_at - monotonic())
         if remaining > 0:
@@ -76,7 +84,7 @@ def attachment(path, name, folder):
 def background_download():
     headers = {"Cache-Control": "no-store"}
     try:
-        if request.args or request.headers.get("Sec-Fetch-Site") == "cross-site":
+        if request.args or request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             raise DownloadError("Invalid request.", 400)
         if request.path == "/jobs/file":
             if (request.mimetype != "application/x-www-form-urlencoded"
@@ -113,6 +121,8 @@ def background_download():
 def download():
     job = None
     try:
+        if request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+            raise DownloadError("Start your download on StreamVault.", 403)
         if request.method == "HEAD":
             return "", 405, {"Allow": "GET, OPTIONS"}
         if set(request.args) != {"url", "quality"} or any(
@@ -130,16 +140,6 @@ def download():
             path, name = youtube_download(identifier, quality, Path(job.name))
         finally:
             extraction.release()
-            if os.name == "posix" and os.getenv("RENDER_SERVICE_NAME") == "streamvault-staging":
-                # Cumulative service peak, including Deno and FFmpeg, when available.
-                try:
-                    peak = int(Path("/sys/fs/cgroup/memory.peak").read_text())
-                    print(f"staging memory peak {peak / 1048576:.1f} MiB", flush=True)
-                except (OSError, ValueError):
-                    import resource
-                    for label, who in (("worker", resource.RUSAGE_SELF), ("child", resource.RUSAGE_CHILDREN)):
-                        print(f"staging {label} peak {resource.getrusage(who).ru_maxrss / 1024:.1f} MiB",
-                              flush=True)
         return attachment(path, name, job)
     except DownloadError as exc:
         message, status = str(exc), exc.status

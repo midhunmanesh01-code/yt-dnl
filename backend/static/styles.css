@@ -294,8 +294,6 @@ input[type="url"]:focus {
   animation: rise 240ms ease-out;
 }
 
-.provider-note { margin-top: 16px; }
-.provider-note a { color: #ffc4c0; }
 button:disabled { cursor: wait; opacity: 0.7; }
 
 .button-row {
@@ -587,6 +585,8 @@ button[type="reset"] {
   }
 }
 
+.modal-overlay[hidden] { display: none; }
+
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -706,6 +706,28 @@ button[type="reset"] {
     color: #f5f5f5;
     font-size: 1.1rem;
     letter-spacing: 1px;
+}
+
+.privacy {
+  max-width: 620px;
+  margin: 0 auto;
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+.privacy summary {
+  display: list-item;
+  cursor: pointer;
+  padding: 14px 0;
+}
+
+.privacy summary, .privacy a { color: #ffc4c0; }
+
+.privacy p {
+  text-align: left;
+  color: var(--muted);
+  font-size: inherit;
+  letter-spacing: normal;
 }
 
 .heart {
