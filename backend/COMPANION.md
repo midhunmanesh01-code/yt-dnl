@@ -6,8 +6,8 @@ per command. It does not run a server or connect to StreamVault.
 
 ## Set up once
 
-Install Python 3.11 or newer, FFmpeg and ffprobe on PATH. Extract all five
-files to a new folder. Open a terminal there.
+Install Python 3.11 or newer, FFmpeg and ffprobe on PATH. Open a terminal in the
+repository's `backend` folder.
 
 **Windows PowerShell**
 
@@ -45,9 +45,11 @@ of `python` after creating the environment. No policy change is needed.
    Directory**. Use a regular tab outside containers. For Chrome, Edge, Brave
    or Chromium use the final folder of the profile path on the browser's
    version page, such as `Profile 1`. Close the browser before downloading.
-3. Select **Use my browser session** on StreamVault, enter your link and
-   choose a quality. Review the generated command. Run it in this folder
-   with the environment active. Reactivate the environment in a new terminal.
+3. This optional command-line utility is separate from the web interface.
+   From the folder containing `companion.py`, run
+   `python companion.py "https://youtu.be/HOfdboHvshg" 720p`.
+   Substitute your own public video link and choose `480p`, `720p`, `1080p`,
+   `mp3` or `audio` (original audio). Reactivate the environment in a new terminal.
 4. Enter your browser and profile folder name locally. Check the video,
    quality and profile. Type uppercase `YES` to allow this download or press
    Enter to cancel. No consent or profile choice is remembered.

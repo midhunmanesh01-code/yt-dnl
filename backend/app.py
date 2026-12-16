@@ -1,20 +1,16 @@
 import math
 import os
-from io import BytesIO
 from time import monotonic
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from flask import Flask, render_template, request, send_file
 
 if __package__:
-    from . import demo
     from .jobs import Downloads
     from .media import QUALITIES, DownloadError, download as fetch_media, video_id
 else:
-    import demo
     from jobs import Downloads
     from media import QUALITIES, DownloadError, download as fetch_media, video_id
 
@@ -60,19 +56,8 @@ def include_retry_after(response):
 
 @app.route("/")
 def home():
-    return render_template("index.html")
-
-
-@app.get("/companion.zip")
-def companion_bundle():
-    # Identical source files for every visitor. Never walk the project or pack user data.
-    bundle = BytesIO()
-    with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as archive:
-        for name in ("companion.py", "media.py", "media-requirements.txt",
-                     "check_runtime.py", "COMPANION.md"):
-            archive.write(Path(app.root_path) / name, name)
-    bundle.seek(0)
-    return send_file(bundle, download_name="StreamVault-companion.zip", as_attachment=True)
+    provider = "ytdlp" if os.getenv("STREAMVAULT_PROVIDER") == "ytdlp" else "webdownloader"
+    return render_template("index.html", provider=provider), 200, {"Cache-Control": "no-cache"}
 
 
 def attachment(path, name, folder):
@@ -115,12 +100,8 @@ def background_download():
         identifier = video_id(data["url"])
         if data["quality"] not in QUALITIES:
             raise DownloadError("Choose one of the listed formats.", 400)
-        if identifier == demo.VIDEO:
-            fetch = demo.trailer
-        else:
-            check_youtube_access()
-            fetch = youtube_download
-        token = jobs.start(fetch, identifier, data["quality"], DOWNLOAD_FOLDER)
+        check_youtube_access()
+        token = jobs.start(youtube_download, identifier, data["quality"], DOWNLOAD_FOLDER)
         return {"token": token}, 202, headers
     except DownloadError as exc:
         if request.path == "/jobs/file":

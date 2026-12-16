@@ -1,13 +1,10 @@
 import io
 import os
-import subprocess
-import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from zipfile import ZipFile
 
 from yt_dlp.cookies import YoutubeDLCookieJar
 
@@ -61,23 +58,14 @@ class AppTests(unittest.TestCase):
                 media.reject_live({"live_status": status})
         self.assertIsNone(media.reject_live({"live_status": "was_live"}))
 
-    def test_companion_is_opt_in_and_bundle_contains_only_distributable_files(self):
-        page = self.client.get("/").text.lower()
-        self.assertIn('id="local-mode"', page)
-        self.assertIn('href="/companion.zip"', page)
-        self.assertNotIn('type="password"', page)
-        self.assertEqual(self.client.post("/companion.zip").status_code, 405)
-        with self.client.get("/companion.zip") as response:
-            self.assertIn("attachment", response.headers["Content-Disposition"])
-            with ZipFile(io.BytesIO(response.data)) as bundle:
-                self.assertCountEqual(bundle.namelist(), [
-                    "companion.py", "media.py", "check_runtime.py", "media-requirements.txt",
-                    "COMPANION.md"])
-                bundle.extractall(self.root)
-        run = subprocess.run([sys.executable, "companion.py", URL, "720p"], cwd=self.root,
-                             input="firefox\ntest-profile\n\n", text=True, capture_output=True,
-                             timeout=30, check=True)
-        self.assertIn("Cancelled", run.stdout)
+    def test_provider_switch_and_no_browser_session_ui(self):
+        for provider in ("webdownloader", "ytdlp"):
+            with patch.dict(os.environ, STREAMVAULT_PROVIDER=provider):
+                page = self.client.get("/").text.lower()
+                self.assertIn(f'data-provider="{provider}"', page)
+                for term in ("local-mode", "companion", "browser session", 'type="password"'):
+                    self.assertNotIn(term, page)
+        self.assertEqual(self.client.get("/companion.zip").status_code, 404)
 
     @patch("backend.media.shutil.which", return_value=None)
     def test_no_merger_keeps_quality_cap(self, which):

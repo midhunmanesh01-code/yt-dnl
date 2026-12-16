@@ -20,11 +20,53 @@ def fixture(identifier, quality, folder, *, progress):
 
 def check(browser, width, height, origin):
     page = browser.new_page(viewport={"width": width, "height": height})
-    page.add_init_script("""navigator.clipboard.writeText = async text => {
-        if (innerWidth === 320) throw new Error('Clipboard disabled');
-        window.copied = text;
-    }""")
-    page.route("https://**/*", lambda route: route.abort())
+    page.set_default_timeout(10000)
+    # Accelerate polling and exercise AbortController without a 30-second delay.
+    page.add_init_script("""const delay = window.setTimeout;
+        window.setTimeout = (fn, ms, ...args) =>
+          delay(fn, window.testTimeout && ms === 30000 ? 10 :
+            [3000, 1500].includes(ms) ? 250 : ms, ...args);""")
+    mode = "ok"
+    posts = []
+    polls = 0
+    provider = "https://save.brianrianrehan.com"
+
+    def respond(route):
+        nonlocal polls
+        request = route.request
+        if not request.url.startswith(provider + "/"):
+            return route.abort()
+        headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Retry-After"}
+        if request.method == "OPTIONS":
+            return route.fulfill(status=204, headers={**headers, "Access-Control-Allow-Methods": "GET, POST",
+                                                     "Access-Control-Allow-Headers": "content-type"})
+        assert "cookie" not in request.all_headers() and "referer" not in request.all_headers()
+        if request.method == "POST":
+            assert request.url == provider + "/api/v1/download?wait=false"
+            posts.append(request.post_data_json)
+            if mode == "timeout":
+                return
+            if isinstance(mode, int):
+                return route.fulfill(status=mode, headers={**headers, "Retry-After": "90"},
+                                     json={"error": "PRIVATE_MARKER"})
+            polls = 0
+            data = {"downloadId": "job-1", "status": "pending"}
+        elif request.url.endswith("/api/v1/download/job-1"):
+            polls += 1
+            if mode == "expired":
+                return route.fulfill(status=410, headers=headers, json={})
+            if polls == 1:
+                data = {"status": "downloading", "progress": 37.589}
+            else:
+                host = "https://invalid.example" if mode == "unsafe" else provider
+                data = {"status": "completed", "fileAvailable": True,
+                        "downloadUrl": host + "/api/download/job-1/file?token=fixture"}
+        else:
+            assert request.url == provider + "/api/download/job-1/file?token=fixture"
+            return route.fulfill(body="provider", headers={"Content-Disposition": "attachment; filename=converted.mp4"})
+        route.fulfill(json={"success": True, "data": data}, headers=headers)
+
+    page.route("https://**/*", respond)
     requests = []
     errors = []
     page.on("request", lambda request: requests.append(request.url))
@@ -34,58 +76,79 @@ def check(browser, width, height, origin):
     assert page.locator("#demo-source").is_visible()
     page.keyboard.press("Escape")
     page.locator("#url-input").fill("https://youtu.be/abcdefghijk?ignored=123")
-    local = page.locator("#local-mode")
-    assert not local.is_checked()
-    assert not page.locator("#local-steps").is_visible()
-    local.check()
-    for quality in ("480p", "720p", "1080p", "audio"):
+    assert not page.locator("#local-mode, #local-steps").count()
+    page.locator("#submit-button").click()
+    assert not page.locator("#demo-source").is_visible()
+    page.keyboard.press("Escape")
+    assert not posts and page.evaluate("document.documentElement.scrollWidth") <= width
+
+    def start(quality):
         page.locator("#submit-button").click()
-        assert page.locator("#quality-title").inner_text() == "Choose local quality"
-        page.get_by_role("button", name="Audio Only" if quality == "audio" else quality).click()
-        assert page.locator("#local-steps").is_visible()
-        assert page.locator("#local-command").inner_text() == (
-            'python companion.py "https://youtu.be/abcdefghijk" ' + quality)
+        page.get_by_role("button", name="MP3" if quality == "mp3" else quality, exact=True).click()
+
+    def expect_message(fragment):
+        page.locator("#helper-text").filter(has_text=fragment).wait_for()
+        assert "PRIVATE_MARKER" not in page.locator("#helper-text").inner_text()
+        assert page.locator("#submit-button").is_enabled()
+
+    for quality in ("480p", "720p", "1080p", "mp3"):
+        with page.expect_download(timeout=8000) as output:
+            start(quality)
+            page.get_by_text("37.5%", exact=False).wait_for()
+        assert Path(output.value.path()).read_text() == "provider"
+        expected = {"url": "https://www.youtube.com/watch?v=abcdefghijk"}
+        if quality == "mp3":
+            expected.update(format="audio", outputFormat="mp3")
+        else:
+            expected.update(format="video", quality=quality, outputFormat="mp4")
+        assert posts[-1] == expected
+        assert page.url == origin and len(page.context.pages) == 1
         assert page.evaluate("document.documentElement.scrollWidth") <= width
-    page.locator("#copy-command").click()
-    page.locator("#copy-status").wait_for(state="visible", timeout=3000)
-    if width == 320:
-        assert "Select and copy" in page.locator("#copy-status").inner_text()
-    else:
-        assert page.evaluate("window.copied") == page.locator("#local-command").inner_text()
-    page.locator("#url-input").fill("https://youtu.be/HOfdboHvshg")
-    assert not page.locator("#local-steps").is_visible()
-    assert not page.locator("#local-command").text_content()
-    assert not page.locator("#demo-link").is_visible()
-    page.locator("#submit-button").click()
-    assert not page.locator("#demo-source").is_visible()
-    page.keyboard.press("Escape")
-    assert all("/jobs" not in url and "/download" not in url and "abcdefghijk" not in url
-               and "HOfdboHvshg" not in url for url in requests)
-    page.get_by_role("button", name="Reset").click()
-    assert not local.is_checked()
-    page.locator("#url-input").fill("https://youtu.be/abcdefghijk")
-    page.locator("#submit-button").click()
-    assert not page.locator("#demo-source").is_visible()
-    page.keyboard.press("Escape")
-    assert not page.locator("#quality-modal").is_visible()
-    assert all("abcdefghijk" not in url and "/jobs" not in url for url in requests)
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert all("/jobs" not in u for u in requests)
+    with page.expect_download():
+        page.locator("#recovery").click()
+    assert len(posts) == 4
+    mode = "expired"
+    page.locator("#recovery").click()
+    expect_message("expired")
+    assert len(posts) == 4
+    mode = "unsafe"
+    start("720p")
+    expect_message("invalid download link")
+    assert all("invalid.example" not in u for u in requests)
+    mode = 403
+    start("480p")
+    expect_message("denied")
+    assert not page.locator("#recovery").is_visible()
+    mode = "timeout"
+    page.evaluate("window.testTimeout = true")
+    start("720p")
+    expect_message("timed out")
+    page.evaluate("window.testTimeout = false")
     page.get_by_role("button", name="Reset").click()
     assert not page.locator("#url-input").input_value()
+    mode = 503
     page.locator("#url-input").fill("https://www.youtube.com/watch?v=abcdefghijk")
-    for quality in ("480p", "720p", "1080p", "audio"):
-        page.locator("#submit-button").click()
-        with page.expect_download(timeout=9000) as output:
-            page.get_by_role("button", name="Audio Only" if quality == "audio" else quality).click()
-        assert output.value.suggested_filename == "fixture.bin"
+    for quality in ("480p", "720p", "1080p", "mp3"):
+        start(quality)
+        expect_message("temporarily unavailable")
+        with page.expect_download() as output:
+            page.locator("#recovery").click()
         assert Path(output.value.path()).read_text() == quality
         assert page.url == origin and len(page.context.pages) == 1
     page.locator("#url-input").fill("https://youtu.be/abcdefghijX")
-    page.locator("#submit-button").click()
-    page.get_by_role("button", name="720p").click()
-    page.get_by_text("YouTube requested verification.", exact=True).wait_for(timeout=9000)
-    assert page.locator("#submit-button").is_enabled()
-    assert all("token=" not in url and "abcdefghijk" not in url for url in requests)
+    start("720p")
+    page.locator("#recovery").click()
+    expect_message("YouTube requested verification.")
+    mode = 429
+    start("480p")
+    expect_message("Request limit")
+    assert not page.locator("#recovery").is_visible()
+    count = len(posts)
+    start("720p")
+    expect_message("Request limit")
+    assert len(posts) == count
+    assert all(("token=" not in u and "abcdefghijk" not in u) for u in requests if u.startswith(origin))
     assert not errors, errors
     print(f"{width}x{height} passed")
     page.close()

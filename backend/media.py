@@ -13,7 +13,7 @@ from deno import find_deno_bin
 from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.utils import sanitize_filename
 
-QUALITIES = ("480p", "720p", "1080p", "audio")
+QUALITIES = ("480p", "720p", "1080p", "audio", "mp3")
 VIDEO_ID = re.compile(r"[a-zA-Z0-9_-]{11}")
 YOUTUBE = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
 
@@ -111,12 +111,12 @@ def failure(error, local=False):
             return DownloadError(
                 "This profile lacks access. Check that you can play the video in the selected profile.", 403)
         return DownloadError(
-            "This video is restricted. If you have access, use the local companion.", 403)
+            "This video is restricted. Choose a publicly available video.", 403)
     if mentions("sign in", "login required", "log in", "authentication required", "http error 401"):
         if local:
             return DownloadError(
                 "YouTube did not accept this session. Sign in again and check the selected profile.", 401)
-        return DownloadError("This video requires sign-in. Use the local companion if you have access.", 401)
+        return DownloadError("This video requires sign-in. Choose a publicly available video.", 401)
     if mentions("requested format", "no video formats", "no suitable formats", "no formats"):
         return DownloadError(
             "No matching stream is available. Choose another quality or try audio only.", 422)
@@ -193,7 +193,12 @@ def options(directory, quality, *, local=False):
         "socket_timeout": 25,
         "format": "bestaudio",
     }
-    if quality != "audio":
+    if quality == "mp3":
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            raise DownloadError("MP3 conversion requires FFmpeg and ffprobe.", 422)
+        opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
+                                   "preferredquality": "192"}]
+    elif quality != "audio":
         limit = f"[height<={quality[:-1]}]"
         if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
             # A single progressive MP4 still works without a local merger.
@@ -243,7 +248,7 @@ def download(identifier, quality, directory, browser=None, *, progress=None):
             raise DownloadError("The media file is incomplete. Try another format.")
         title = sanitize_filename(info.get("title") or identifier, restricted=False)[:100]
         title = title.encode("utf-8")[:220].decode("utf-8", "ignore")
-        label = "audio" if quality == "audio" else f"{result['height']}p"
+        label = quality if quality in ("audio", "mp3") else f"{result['height']}p"
         return path, f"{title} [{label}]{path.suffix}"
     except DownloadError:
         raise
@@ -268,7 +273,7 @@ def download(identifier, quality, directory, browser=None, *, progress=None):
                 error = failure("HTTP Error 429", local=bool(browser))
             elif "http error 403" in logger.signals:
                 error = failure("HTTP Error 403")
-        if error.status == 422 and quality != "audio" and "merge_output_format" not in opts:
+        if error.status == 422 and quality not in ("audio", "mp3") and "merge_output_format" not in opts:
             raise DownloadError(
                 "No combined MP4 is available. Install FFmpeg and ffprobe for separate streams "
                 "or choose audio only.", 422) from None

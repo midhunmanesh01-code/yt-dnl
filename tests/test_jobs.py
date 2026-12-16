@@ -84,15 +84,12 @@ class JobTests(unittest.TestCase):
         self.fetch.assert_called_once()
         self.assertFalse(list(self.root.iterdir()))
 
-    def test_trailer_must_match_publisher_checksum(self):
-        with patch("backend.demo.urlopen") as source:
-            source.return_value.__enter__.return_value.read.side_effect = [b"wrong", b""]
-            res = self.client.post("/jobs", json={**self.request, "url": "https://youtu.be/HOfdboHvshg"})
-            status = self.wait(res.json)
-            self.assertEqual(status.status_code, 502)
-            self.assertIn("verify", status.json["message"])
-            self.assertFalse(list(self.root.iterdir()))
-            self.fetch.assert_not_called()
+    def test_example_link_also_uses_youtube_when_falling_back(self):
+        self.fetch.side_effect = app.DownloadError("Unavailable", 404)
+        res = self.client.post("/jobs", json={**self.request, "url": "https://youtu.be/HOfdboHvshg"})
+        self.assertEqual(self.wait(res.json).status_code, 404)
+        self.assertEqual(self.fetch.call_args.args[:2], ("HOfdboHvshg", "720p"))
+        self.assertFalse(list(self.root.iterdir()))
 
     def test_shared_cooldown_prevents_both_routes_from_retrying(self):
         self.fetch.side_effect = app.DownloadError("Rate limited", 429, retry_after=1800)

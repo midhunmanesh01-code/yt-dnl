@@ -2,10 +2,10 @@ const downloadForm = document.querySelector('.download-form');
 const urlInput = document.getElementById('url-input');
 const qualityModal = document.getElementById('quality-modal');
 const submitButton = document.getElementById('submit-button');
-const localMode = document.getElementById('local-mode');
-const localSteps = document.getElementById('local-steps');
-const command = document.getElementById('local-command');
-const copyStatus = document.getElementById('copy-status');
+const recovery = document.getElementById('recovery');
+const progress = document.getElementById('conversion-progress');
+const primary = providers[downloadForm.dataset.provider];
+const reset = downloadForm.querySelector('[type=reset]');
 const publicLabel = submitButton.textContent;
 const helper = document.getElementById('helper-text');
 const hint = helper.textContent;
@@ -31,28 +31,14 @@ function videoId(value) {
     }
 }
 
-function updateMode() {
-    localSteps.hidden = true;
-    command.textContent = copyStatus.textContent = '';
-    document.getElementById('demo-info').hidden = localMode.checked;
-    helper.textContent = localMode.checked ? 'Choose a quality to generate a local command. No link is submitted.' : hint;
-    submitButton.textContent = localMode.checked ? 'Choose quality' : publicLabel;
+function clearResult() {
+    recovery.hidden = progress.hidden = true;
+    recovery.onclick = null;
+    helper.textContent = hint;
 }
 
-updateMode();
-downloadForm.addEventListener('input', updateMode);
-downloadForm.addEventListener('reset', () => queueMicrotask(updateMode));
-document.getElementById('copy-command').addEventListener('click', async () => {
-    const text = command.textContent;
-    if (!text) return;
-    try {
-        await navigator.clipboard.writeText(text);
-        if (command.textContent === text) copyStatus.textContent = 'Copied.';
-    } catch {
-        if (command.textContent === text) copyStatus.textContent = 'Select and copy the command above.';
-    }
-});
-
+downloadForm.addEventListener('input', clearResult);
+downloadForm.addEventListener('reset', clearResult);
 downloadForm.addEventListener('submit', (event) => {
     event.preventDefault();
     if (submitButton.disabled) return;
@@ -61,9 +47,8 @@ downloadForm.addEventListener('submit', (event) => {
         urlInput.focus();
         return;
     }
-    const demo = !localMode.checked && videoId(urlInput.value.trim()) === demoId;
-    document.getElementById('quality-title').textContent = localMode.checked
-        ? 'Choose local quality' : 'Select Download Quality';
+    const demo = videoId(urlInput.value.trim()) === demoId;
+    clearResult();
     document.getElementById('demo-source').hidden = !demo;
     document.getElementById('quality-hint').hidden = demo;
     qualityModal.style.display = 'flex';
@@ -73,7 +58,7 @@ downloadForm.addEventListener('submit', (event) => {
 function useDemo() {
     if (submitButton.disabled) return;
     urlInput.value = 'https://www.youtube.com/watch?v=' + demoId;
-    helper.textContent = 'Demo selected. The file comes from Blender’s original release.';
+    helper.textContent = 'Sintel trailer selected.';
     downloadForm.requestSubmit();
 }
 
@@ -88,77 +73,53 @@ function closeQualityModal() {
     submitButton.focus();
 }
 
-async function postJSON(path, data) {
-    const response = await fetch(path, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(data),
-        cache: 'no-store',
-        credentials: 'omit'
-    });
-    const result = await response.json();
-    if (!response.ok) {
-        helper.textContent = result.message || 'Could not prepare the file. Please try again later.';
-        return null;
+function report(message, percent) {
+    const known = Number.isFinite(percent) && percent >= 0 && percent <= 100;
+    progress.hidden = !known;
+    if (known) progress.value = percent;
+    const label = known ? ' · ' + Math.floor(percent * 10) / 10 + '%' : '';
+    helper.textContent = message + label + ' — keep this tab open.';
+}
+
+function offer(label, action) {
+    recovery.textContent = label;
+    recovery.onclick = action;
+    recovery.hidden = false;
+}
+
+async function run(prepare, fallback) {
+    if (submitButton.disabled) return;
+    clearResult();
+    submitButton.disabled = reset.disabled = urlInput.readOnly = true;
+    submitButton.textContent = 'Preparing…';
+    report('Checking available formats');
+    try {
+        const file = await prepare();
+        file.save();
+        helper.textContent = 'File ready. Check your browser’s downloads.';
+        if (file.refresh) {
+            offer('Get a fresh download link', () => run(file.refresh));
+        }
+    } catch (error) {
+        helper.textContent = error instanceof providers.ConversionError
+            ? error.message : 'Could not prepare your download. Please try later.';
+        if (error.fallback && fallback) {
+            offer('Try StreamVault’s backup server', () => run(fallback));
+        }
+    } finally {
+        progress.hidden = true;
+        submitButton.disabled = reset.disabled = urlInput.readOnly = false;
+        submitButton.textContent = publicLabel;
     }
-    return result;
 }
 
-function saveFile(token) {
-    // Use the browser download manager without buffering the video in JavaScript.
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = '/jobs/file';
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = 'token';
-    input.value = token;
-    form.append(input);
-    document.body.append(form);
-    form.submit();
-    form.remove();
-}
-
-async function downloadVideo(quality) {
+function downloadVideo(quality) {
     closeQualityModal();
     const id = videoId(urlInput.value.trim());
-    if (submitButton.disabled || !id || !['480p', '720p', '1080p', 'audio'].includes(quality)) return;
-    const url = 'https://youtu.be/' + id;
-    if (localMode.checked) {
-        // Never interpolate the original URL or submit a local job to Flask.
-        command.textContent = 'python companion.py "' + url + '" ' + quality;
-        copyStatus.textContent = '';
-        localSteps.hidden = false;
-        document.getElementById('local-title').focus();
-        return;
-    }
-    const label = submitButton.textContent;
-    const reset = downloadForm.querySelector('[type=reset]');
-    submitButton.disabled = localMode.disabled = reset.disabled = urlInput.readOnly = true;
-    submitButton.textContent = 'Preparing…';
-    helper.textContent = 'Checking available formats… Keep this tab open.';
-    try {
-        const job = await postJSON('/jobs', {url, quality});
-        if (!job) return;
-        const deadline = Date.now() + 16 * 60 * 1000;
-        while (Date.now() < deadline) {
-            await new Promise(resolve => setTimeout(resolve, 1300));
-            const status = await postJSON('/jobs/status', {token: job.token});
-            if (!status) return;
-            if (status.state === 'ready') {
-                saveFile(job.token);
-                helper.textContent = 'File ready. Check your browser’s downloads.';
-                return;
-            }
-            helper.textContent = status.message + ' Keep this tab open.';
-        }
-        helper.textContent = 'Preparation took too long. Try a shorter video.';
-    } catch {
-        helper.textContent = 'Lost contact with StreamVault. Check your connection and try later.';
-    } finally {
-        submitButton.disabled = localMode.disabled = reset.disabled = urlInput.readOnly = false;
-        submitButton.textContent = label;
-    }
+    if (!id || !['480p', '720p', '1080p', 'mp3'].includes(quality)) return;
+    const url = 'https://www.youtube.com/watch?v=' + id;
+    const fallback = primary === providers.ytdlp ? null : () => providers.ytdlp(url, quality, report);
+    return run(() => primary(url, quality, report), fallback);
 }
 
 qualityModal.addEventListener('click', (event) => {

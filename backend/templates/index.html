@@ -15,7 +15,7 @@
       rel="stylesheet"
     />
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=4) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=5) }}">
   </head>
   <body>
     <main class="shell">
@@ -67,7 +67,7 @@
           <div class="badge">Tools</div>
           <h1 id="title">YouTube Video Downloader</h1>
           <p class="subtitle">
-            Save a public video as MP4 or audio. For videos that need sign-in, use your own browser session on your computer.
+            Paste a public YouTube link, choose your video quality or MP3, and save the file to your device.
           </p>
         </div>
 
@@ -77,7 +77,7 @@
             <h2 id="panel-title">Paste YouTube link</h2>
           </div>
 
-          <form class="download-form" action="#" method="post" autocomplete="off">
+          <form class="download-form" data-provider="{{ provider }}" action="#" method="post" autocomplete="off">
             <div class="field-row">
               <input
                 id="url-input"
@@ -88,32 +88,21 @@
               />
               <p id="helper-text" class="helper-text" role="status">Paste a link to a single YouTube video.</p>
             </div>
-            <label class="local-choice">
-              <input type="checkbox" id="local-mode" autocomplete="off" />
-              <span>Use my browser session
-                <span class="helper-text">Optional desktop companion · Cookies stay on your device.</span>
-              </span>
-            </label>
+            <progress id="conversion-progress" max="100" aria-label="Conversion progress" hidden></progress>
+            <button id="recovery" type="button" class="button-secondary" hidden></button>
             <div class="button-row">
               <button class="button-secondary" type="reset">Reset</button>
               <button id="submit-button" type="submit">Download YT Video</button>
             </div>
           </form>
-          <section id="local-steps" aria-labelledby="local-title" hidden>
-            <h3 id="local-title" tabindex="-1">Download on this computer</h3>
-            <ol class="helper-text">
-              <li><a class="text-link" href="{{ url_for('companion_bundle') }}" download>Get the companion ZIP</a>
-                and extract it. First time? Follow COMPANION.md to set up Python 3.11+ and FFmpeg.</li>
-              <li>With the environment active, run this command in the extracted folder.</li>
-            </ol>
-            <code id="local-command"></code>
-            <button class="button-secondary" id="copy-command" type="button">Copy command</button>
-            <span id="copy-status" class="helper-text" role="status"></span>
-            <p class="helper-text">Choose your own dedicated profile in the terminal. Review the request and type YES to allow yt-dlp to read that profile’s cookies once. Your file goes to Downloads.</p>
-          </section>
+          {% if provider == "webdownloader" %}
+          <p class="helper-text provider-note">Your browser sends the public video link to
+            <a href="https://save.brianrianrehan.com/docs" target="_blank" rel="noopener noreferrer">WebDownloader</a>
+            for conversion.</p>
+          {% endif %}
           <p class="helper-text" id="demo-info">
             <a class="text-link" href="/?demo=sintel#tool" id="demo-link">Try the Sintel trailer</a>
-            · Demo from Blender’s licensed original
+            · Blender Foundation
           </p>
         </section>
       </section>
@@ -144,7 +133,7 @@
           <article>
             <span>3</span>
             <h3>Save file</h3>
-            <p>Choose the quality and download as MP4/audio.</p>
+            <p>Choose the quality and download as MP4 or MP3.</p>
           </article>
         </div>
       </section>
@@ -186,8 +175,8 @@
           </div>
           <div class="table-row" role="row">
             <span role="cell" data-label="Quality">Audio Only</span>
-            <span role="cell" data-label="Resolution">M4A / WEBM</span>
-            <span role="cell" data-label="File Size">~1-12 MB/video</span>
+            <span role="cell" data-label="Resolution">MP3</span>
+            <span role="cell" data-label="File Size">Varies by duration</span>
             <span role="cell" data-label="Best For">Podcast clips, notes, and voice extraction</span>
           </div>
         </div>
@@ -204,23 +193,22 @@
           <button class="modal-close" aria-label="Close dialog" onclick="closeQualityModal()">×</button>
         </div>
         <div class="modal-body">
-          <p class="helper-text" id="quality-hint">Video quality is capped at your selection. The file name shows the available resolution.</p>
+          <p class="helper-text" id="quality-hint">Choose a video quality or MP3. Resolution depends on the available streams.</p>
           <p class="helper-text" id="demo-source" hidden>
-            This demo uses the original trailer from
-            <a href="https://durian.blender.org/download/" class="text-link">© Blender Foundation</a>
-            under <a class="text-link" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
-            StreamVault repackages it as MP4 or audio.
+            Sintel trailer by <a href="https://durian.blender.org/download/" class="text-link">© Blender Foundation</a>
+            · <a class="text-link" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
           </p>
           <div class="quality-options">
             <button class="quality-btn" onclick="downloadVideo('480p')">480p</button>
             <button class="quality-btn" onclick="downloadVideo('720p')">720p</button>
             <button class="quality-btn" onclick="downloadVideo('1080p')">1080p</button>
-            <button class="quality-btn" onclick="downloadVideo('audio')">Audio Only</button>
+            <button class="quality-btn" onclick="downloadVideo('mp3')">MP3</button>
           </div>
         </div>
       </div>
     </div>
 
-    <script src="{{ url_for('static', filename='script.js', v=4) }}"></script>
+    <script src="{{ url_for('static', filename='providers.js', v=5) }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v=5) }}"></script>
   </body>
 </html>

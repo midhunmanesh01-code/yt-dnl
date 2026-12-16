@@ -122,7 +122,9 @@ class TransferFixture(unittest.TestCase):
         streams = probe(path)
         self.assertEqual(sum(s["codec_type"] == "audio" for s in streams), 1)
         sizes = [(s["width"], s["height"]) for s in streams if s["codec_type"] == "video"]
-        if quality == "audio":
+        if quality in ("audio", "mp3"):
+            if quality == "mp3":
+                self.assertEqual(streams[0]["codec_name"], "mp3")
             self.assertEqual(sizes, [])
         else:
             height = int(quality[:-1])
@@ -189,4 +191,4 @@ class TransferTests(TransferFixture):
         self.browser.assert_not_called()
         self.assertEqual(list(self.public.iterdir()), [])
         self.check_protected_transfers(protected)
-        self.assertEqual(self.browser.call_count, 4)
+        self.assertEqual(self.browser.call_count, len(media.QUALITIES))
