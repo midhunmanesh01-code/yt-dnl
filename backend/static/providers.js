@@ -40,7 +40,17 @@ const providers = (() => {
             return new ConversionError('Access or conversion was denied. Check that the video is public and available.');
         }
         if (status === 404) return new ConversionError('The video or download is no longer available. Check the link.');
-        if (status >= 500) return new ConversionError('WebDownloader is temporarily unavailable.', true);
+        // Some format failures arrive as HTTP 500. Never display upstream error text.
+        if (status === 500 && typeof data?.error === 'string' &&
+            /^No compatible format is available\b/i.test(data.error)) {
+            return new ConversionError('StreamVault could not find a compatible format. Try another quality or MP3.', true);
+        }
+        if (status === 504 || status === 408) {
+            return new ConversionError('StreamVault timed out. Your file may still be processing.', true);
+        }
+        if (status >= 500) {
+            return new ConversionError('StreamVault downloads are temporarily unavailable. Please try again later.', true);
+        }
         return new ConversionError('This video or format cannot be processed. Check the link or try another format.');
     }
 
@@ -68,22 +78,22 @@ const providers = (() => {
             return external ? data.data : data;
         } catch (error) {
             if (error instanceof ConversionError) throw error;
-            const name = external ? 'WebDownloader' : 'StreamVault';
-            throw new ConversionError(name + (controller.signal.aborted
-                ? ' timed out. The job may still be running.' : ' could not be reached.'), external);
+            throw new ConversionError(controller.signal.aborted
+                ? 'StreamVault timed out. Your file may still be processing.'
+                : 'StreamVault lost the connection. Check your network and try again.', external);
         } finally {
             clearTimeout(timer);
         }
     }
 
-    async function webdownloader(url, quality, report) {
+    async function direct(url, quality, report) {
         if (retryAt > Date.now()) throw limitError();
         const format = quality === 'mp3' ? {format: 'audio', outputFormat: 'mp3'}
             : {format: 'video', quality, outputFormat: 'mp4'};
         const job = await request(api + '?wait=false', {url, ...format});
         const id = job.downloadId;
         if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
-            throw new ConversionError('WebDownloader did not return a valid job. Try again later.');
+            throw new ConversionError('StreamVault could not start this download. Please try again later.');
         }
         const status = () => request(api + '/' + id);
 
@@ -98,7 +108,7 @@ const providers = (() => {
             }
             if (link.origin !== origin || link.username || link.password ||
                 link.pathname !== '/api/download/' + id + '/file' || !link.searchParams.get('token')) {
-                throw new ConversionError('WebDownloader returned an invalid download link.');
+                throw new ConversionError('StreamVault blocked an invalid download link.');
             }
             return {
                 save() {
@@ -160,5 +170,5 @@ const providers = (() => {
         throw new ConversionError('StreamVault timed out. Try a shorter video later.');
     }
 
-    return {webdownloader, ytdlp, ConversionError};
+    return {direct, ytdlp, ConversionError};
 })();

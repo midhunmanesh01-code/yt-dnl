@@ -48,6 +48,9 @@ def check(browser, width, height, origin):
             if mode == "timeout":
                 stalled.append(route)
                 return
+            if mode == "format":
+                return route.fulfill(status=500, headers=headers,
+                                     json={"error": "No compatible format is available for this media. PRIVATE_MARKER"})
             if isinstance(mode, int):
                 return route.fulfill(status=mode, headers={**headers, "Retry-After": "90"},
                                      json={"error": "PRIVATE_MARKER"})
@@ -75,9 +78,11 @@ def check(browser, width, height, origin):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(origin)
     assert not page.locator("#demo-link, #demo-source").count()
-    assert not page.locator(".privacy a").is_visible()
+    assert not page.locator(".privacy p").is_visible()
     page.locator(".privacy summary").click()
-    assert page.locator(".privacy a").inner_text() == "WebDownloader"
+    assert "third-party" in page.locator(".privacy p").inner_text()
+    assert "webdownloader" not in page.locator("body").inner_text().lower()
+    assert not page.locator(".privacy a").count()
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.locator(".privacy summary").click()
     page.locator("#url-input").fill("https://youtu.be/abcdefghijk?ignored=123")
@@ -94,6 +99,7 @@ def check(browser, width, height, origin):
     def expect_message(fragment):
         page.locator("#helper-text").filter(has_text=fragment).wait_for()
         assert "PRIVATE_MARKER" not in page.locator("#helper-text").inner_text()
+        assert "webdownloader" not in page.locator("#helper-text").inner_text().lower()
         assert page.locator("#submit-button").is_enabled()
 
     for quality in ("480p", "720p", "1080p", "mp3"):
@@ -125,6 +131,12 @@ def check(browser, width, height, origin):
     start("480p")
     expect_message("denied")
     assert not page.locator("#recovery").is_visible()
+    for mode, fragment in (("format", "compatible format"), (500, "StreamVault downloads"),
+                           (504, "StreamVault timed out")):
+        count = len(posts)
+        start("720p")
+        expect_message(fragment)
+        assert len(posts) == count + 1 and page.locator("#recovery").is_visible()
     mode = "timeout"
     page.evaluate("window.testTimeout = true")
     start("720p")

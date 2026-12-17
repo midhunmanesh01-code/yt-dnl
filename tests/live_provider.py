@@ -68,7 +68,8 @@ def verify(browser, origin, quality, mobile):
     page.on("response", status)
     try:
         page.goto(origin, wait_until="domcontentloaded", timeout=120000)
-        assert page.locator('[data-provider="webdownloader"]').count(), "Provider build is not live"
+        assert page.locator('[data-provider="direct"]').count(), "Direct download build is not live"
+        assert "webdownloader" not in page.locator("body").text_content().lower()
         assert page.locator(".privacy summary").count() == 1 and not page.locator("#demo-link").count()
         page.locator("#url-input").fill(VIDEO)
         page.locator("#submit-button").click()

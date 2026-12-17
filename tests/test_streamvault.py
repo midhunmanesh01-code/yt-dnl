@@ -57,11 +57,12 @@ class AppTests(unittest.TestCase):
         self.assertIsNone(media.reject_live({"live_status": "was_live"}))
 
     def test_provider_switch_and_no_browser_session_ui(self):
-        for provider in ("webdownloader", "ytdlp"):
-            with patch.dict(os.environ, STREAMVAULT_PROVIDER=provider):
+        for setting, provider in (("webdownloader", "direct"), ("ytdlp", "ytdlp")):
+            with patch.dict(os.environ, STREAMVAULT_PROVIDER=setting):
                 page = self.client.get("/").text.lower()
                 self.assertIn(f'data-provider="{provider}"', page)
-                for term in ("local-mode", "companion", "browser session", 'type="password"'):
+                for term in ("webdownloader", "brianrianrehan", "local-mode", "companion",
+                             "browser session", 'type="password"'):
                     self.assertNotIn(term, page)
         self.assertEqual(self.client.get("/companion.zip").status_code, 404)
 

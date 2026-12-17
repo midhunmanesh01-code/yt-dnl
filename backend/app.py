@@ -64,7 +64,7 @@ def response_headers(response):
 
 @app.route("/")
 def home():
-    provider = "ytdlp" if os.getenv("STREAMVAULT_PROVIDER") == "ytdlp" else "webdownloader"
+    provider = "ytdlp" if os.getenv("STREAMVAULT_PROVIDER") == "ytdlp" else "direct"
     return render_template("index.html", provider=provider), 200, {"Cache-Control": "no-cache"}
 
 

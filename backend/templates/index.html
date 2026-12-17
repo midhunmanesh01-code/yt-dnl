@@ -15,7 +15,7 @@
       rel="stylesheet"
     />
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=6) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=7) }}">
   </head>
   <body>
     <main class="shell">
@@ -176,11 +176,8 @@
     <footer class="about-footer">
       <details class="privacy">
         <summary>Download privacy</summary>
-        {% if provider == "webdownloader" %}
-        <p>When you choose a format, <a href="https://save.brianrianrehan.com/docs" target="_blank" rel="noopener noreferrer">WebDownloader</a>
-          receives the public video URL, your format choice and your IP address. It processes, temporarily stores and delivers the file directly.
-          Keep the download link private.</p>
-        <p>If you select the backup server, StreamVault processes the video and deletes the temporary file after transfer or expiry.</p>
+        {% if provider == "direct" %}
+        <p>A third-party service receives your video link, format choice and IP address to prepare your download.</p>
         {% else %}
         <p>StreamVault processes the video URL and format you select and deletes the temporary file after transfer or expiry.</p>
         {% endif %}
@@ -206,7 +203,7 @@
       </div>
     </div>
 
-    <script src="{{ url_for('static', filename='providers.js', v=6) }}"></script>
-    <script src="{{ url_for('static', filename='script.js', v=6) }}"></script>
+    <script src="{{ url_for('static', filename='providers.js', v=7) }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v=7) }}"></script>
   </body>
 </html>

@@ -721,7 +721,7 @@ button[type="reset"] {
   padding: 14px 0;
 }
 
-.privacy summary, .privacy a { color: #ffc4c0; }
+.privacy summary { color: #ffc4c0; }
 
 .privacy p {
   text-align: left;
