@@ -35,6 +35,41 @@ function thumbnailUrl(value, id) {
     return match && match[1] === id ? match[0] : '';
 }
 
+// Only request public thumbnail paths for the validated video. YouTube doesn't
+// publish the largest rendition for every upload, and can return a tiny placeholder.
+function showCover(element, id, preferred, lazy = false) {
+    element.querySelector('img')?.remove();
+    element.classList.remove('fetching');
+    if (!id || !/^[\w-]{11}$/.test(id)) return;
+    const base = 'https://i.ytimg.com/vi/' + id + '/';
+    const urls = [...new Set([thumbnailUrl(preferred, id), base + 'mqdefault.jpg',
+        base + 'hqdefault.jpg'].filter(Boolean))];
+    const image = new Image();
+    image.alt = '';
+    image.crossOrigin = 'anonymous';
+    image.referrerPolicy = 'no-referrer';
+    if (lazy) image.loading = 'lazy';
+    element.append(image);
+    element.classList.add('fetching');
+    function next() {
+        if (image.parentNode !== element) return;
+        if (urls.length) {
+            image.src = urls.shift();
+        } else {
+            element.classList.remove('fetching');
+            image.remove();
+        }
+    }
+    image.onerror = next;
+    image.onload = () => {
+        if (image.parentNode !== element) return;
+        if (image.naturalWidth <= 120) return next();
+        element.classList.remove('fetching');
+        image.classList.add('loaded');
+    };
+    next();
+}
+
 function videoTitle(value) {
     return typeof value === 'string' && value.length <= 512 ? value.trim() : '';
 }

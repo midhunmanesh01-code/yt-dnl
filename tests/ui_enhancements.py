@@ -31,6 +31,7 @@ def check(browser, origin):
     page.set_default_timeout(5000)
     page.on("pageerror", lambda error: errors.append(str(error)))
     mode = "hold"
+    thumbnails = []
 
     def respond(route):
         request = route.request
@@ -43,9 +44,16 @@ def check(browser, origin):
                                                         "Access-Control-Allow-Headers": "content-type"})
         assert "referer" not in request.all_headers() and "cookie" not in request.all_headers()
         if request.url.startswith("https://i.ytimg.com/"):
-            assert request.url == f"https://i.ytimg.com/vi/{SECOND}/hqdefault.jpg"
+            assert request.url.startswith(f"https://i.ytimg.com/vi/{SECOND}/")
+            assert "?" not in request.url
+            thumbnails.append(request.url.rsplit("/", 1)[-1])
+            if mode == "missing" or thumbnails[-1] == "maxresdefault.jpg":
+                return route.fulfill(status=404, headers=headers)
+            if mode == "tiny" and thumbnails[-1] == "mqdefault.jpg":
+                return route.fulfill(headers=headers, content_type="image/svg+xml",
+                                     body='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90"/>')
             return route.fulfill(headers=headers, content_type="image/svg+xml",
-                                 body='<svg xmlns="http://www.w3.org/2000/svg" width="80" height="45"/>')
+                                 body='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"/>')
         if request.url == PROVIDER + "/api/v1/info":
             body = request.post_data_json
             previews.append(body)
@@ -55,7 +63,7 @@ def check(browser, origin):
             if mode == "limit":
                 return route.fulfill(status=429, headers=headers, json={"retryAfterSeconds": 60})
             data = dict(id=SECOND, title=TITLE, formats=FORMATS, uploader="Uploader", duration="1:05",
-                        thumbnail=f"https://i.ytimg.com/vi/{SECOND}/hqdefault.jpg?token=PRIVATE")
+                        thumbnail=f"https://i.ytimg.com/vi/{SECOND}/maxresdefault.jpg?token=PRIVATE")
         elif request.url == PROVIDER + "/api/v1/download?wait=false":
             conversions.append(request.post_data_json)
             data = dict(status="completed", fileAvailable=True, downloadId="fixture", sizeBytes=24000000,
@@ -75,9 +83,16 @@ def check(browser, origin):
     page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
         value: {readText: async () => 'https://youtu.be/abcdefghijk'}
     })""")
-    page.locator("#paste").click()
-    assert field.input_value() == "https://youtu.be/" + FIRST
-    page.locator("[type=reset]").click()
+    # Exercise paste and immediate reset without depending on the duration of
+    # two Playwright mouse actions relative to the 450 ms debounce.
+    pasted = page.evaluate("""async () => {
+        document.querySelector('#paste').click();
+        await Promise.resolve();
+        const value = document.querySelector('#url-input').value;
+        document.querySelector('[type=reset]').click();
+        return value;
+    }""")
+    assert pasted == "https://youtu.be/" + FIRST and not field.input_value()
     assert not page.locator("#preview").is_visible()
     for invalid in ("not a URL", "https://youtube.com.evil.test/watch?v=" + FIRST,
                     "https://youtube.com/playlist?list=123", "https://user:pass@youtu.be/" + FIRST,
@@ -88,7 +103,9 @@ def check(browser, origin):
     field.fill(URL)
     field.fill("https://youtu.be/" + FIRST)
     page.wait_for_timeout(650)
-    assert previews == [{"url": "https://www.youtube.com/watch?v=" + FIRST}]
+    assert previews == [{"url": "https://www.youtube.com/watch?v=" + FIRST}], (previews, errors)
+    assert page.locator("#preview").get_attribute("aria-busy") == "true"
+    assert submit.is_enabled()
     mode = "ok"
     field.fill(URL)
     field.fill(URL + "?token=PRIVATE#other")
@@ -98,7 +115,17 @@ def check(browser, origin):
     page.wait_for_timeout(500)
     assert page.locator("#video-title").inner_text() == TITLE
     assert not page.locator("#video-title b").count()
-    assert page.locator("#preview img").evaluate("image => image.naturalWidth > 0")
+    page.locator("#preview img.loaded").wait_for()
+    assert thumbnails == ["maxresdefault.jpg", "mqdefault.jpg"]
+    assert page.locator("#preview").get_attribute("aria-busy") == "false"
+    assert page.locator("#duration").inner_text() == "1:05"
+    assert page.locator("#video-info").inner_text() == "Uploader"
+    assert page.locator("#video-source").get_attribute("href") == "https://www.youtube.com/watch?v=" + SECOND
+    for width in (320, 390, 768, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        box = page.locator("#preview img").bounding_box()
+        assert abs(box["width"] / box["height"] - 16 / 9) < .02
+        assert box["width"] > 150
     assert len(previews) == 2 and not conversions
     submit.click()
     assert page.locator("#estimate-480p").inner_text() == "Est. 10 MB"
@@ -121,6 +148,7 @@ def check(browser, origin):
     entry, = json.loads(stored)
     assert set(entry) == {"title", "thumbnail", "url", "quality", "format", "startedAt", "sizeBytes"}
     assert entry["url"] == URL and entry["title"] == TITLE and entry["sizeBytes"] == 24000000
+    assert entry["thumbnail"].endswith("/mqdefault.jpg")
     page.reload()
     assert rows.count() == 1 and TITLE in rows.inner_text()
     with page.expect_download():
@@ -138,6 +166,26 @@ def check(browser, origin):
     page.locator('[value="clear"]').click()
     page.locator("#empty").wait_for()
     assert not page.evaluate("key => localStorage.getItem(key)", KEY)
+
+    # Reset Chrome's per-document image cache before changing the same URL's response.
+    page.reload()
+    mode = "tiny"
+    thumbnails.clear()
+    page.evaluate("id => showCover(document.querySelector('#preview .cover'), id, 'https://evil.test')", SECOND)
+    page.locator("#preview img.loaded").wait_for(state="attached")
+    assert thumbnails == ["mqdefault.jpg", "hqdefault.jpg"], thumbnails
+    page.reload()
+    mode = "missing"
+    thumbnails.clear()
+    field.fill(URL)
+    page.locator("#video-title").filter(has_text=TITLE).wait_for()
+    page.locator("#preview .cover:not(.fetching)").wait_for()
+    assert thumbnails == ["maxresdefault.jpg", "mqdefault.jpg", "hqdefault.jpg"], thumbnails
+    assert not page.locator("#preview img").count()
+    submit.click()
+    with page.expect_download():
+        page.locator('[data-quality="480p"]').click()
+    assert rows.count() == 1
 
     def seed(value):
         page.evaluate("([key, value]) => localStorage.setItem(key, value)", [KEY, value])
@@ -173,7 +221,7 @@ def check(browser, origin):
     page.get_by_text("Preview unavailable").wait_for()
     field.fill(URL)
     page.wait_for_timeout(650)
-    assert len(previews) == 3
+    assert len(previews) == 4
     submit.click()
     with page.expect_download():
         page.locator('[data-quality="mp3"]').click()

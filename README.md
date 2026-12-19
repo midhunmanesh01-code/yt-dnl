@@ -1,4 +1,4 @@
-# StreamVault V1.1
+# StreamVault v2.1
 
 <div align="center">
 
@@ -19,7 +19,7 @@
 
 Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission to save.
 
-### Using V1.1
+### Using v2.1
 
 1. Paste a single YouTube watch, youtu.be or Shorts link. The **Paste** button reads the clipboard only when clicked. Manual entry works without clipboard access.
 2. Check the title and thumbnail. Select **Download** to open the format picker. A preview is optional and you can choose a format while it loads.
@@ -57,7 +57,7 @@ Open [StreamVault locally](http://127.0.0.1:5000).
 
 ### Render deployments
 
-The V1.1 branch is `feature/v1.1-enhancements`. Use the existing [streamvault-staging](https://streamvault-staging.onrender.com/) service for staging validation and verify the selected branch and commit first. The reference blueprint disables automatic deploys. [Production](https://streamvault-e2b4.onrender.com/) follows `main`. Validate staging before merging and check the running production build before testing it.
+Use the existing [streamvault-staging](https://streamvault-staging.onrender.com/) service for staging validation and verify the selected branch and commit first. The reference blueprint disables automatic deploys. [Production](https://streamvault-e2b4.onrender.com/) follows `main`. Validate staging before merging and check the running production build before testing it.
 
 The configuration uses Python 3.13.13 from `.python-version`, health check `/` and these commands from the repo root. Never configure a profile, credentials or cookie file on Render.
 
@@ -116,7 +116,7 @@ Install Playwright in the test environment with `python -m pip install playwrigh
 
 ## Deferred features
 
-- **Integrated YouTube search.** The documented [search.list method](https://developers.google.com/youtube/v3/docs/search/list) is subject to [YouTube API developer policies, section III.E.1](https://developers.google.com/youtube/terms/developer-policies). Download clients require prior written approval from YouTube. No suitable authorized free search API was identified for this workflow. V1.1 uses direct links and requires no search key.
+- **Integrated YouTube search.** The documented [search.list method](https://developers.google.com/youtube/v3/docs/search/list) is subject to [YouTube API developer policies, section III.E.1](https://developers.google.com/youtube/terms/developer-policies). Download clients require prior written approval from YouTube. No suitable authorized free search API was identified for this workflow. v2.1 uses direct links and requires no search key.
 - **Playlists.** Only the selected video is processed.
 
 ---

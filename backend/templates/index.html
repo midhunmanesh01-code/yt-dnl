@@ -8,8 +8,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StreamVault · YouTube downloader</title>
   <meta name="description" content="Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission to save.">
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=8) }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg', v=9) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=10) }}">
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -27,73 +27,74 @@
       <g id="i-audio"><circle cx="5.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M8 18V6l11-3v13"/></g>
       <path id="i-moon" d="M20.6 14.5A9 9 0 0 1 9.5 3.4a9 9 0 1 0 11.1 11.1Z"/>
       <g id="i-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+      <path id="i-external" d="M14 4h6v6M20 4 10 14m0-9H6q-2 0-2 2v11q0 2 2 2h11q2 0 2-2v-4"/>
+      <g id="i-monitor"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3M8 20h8"/></g>
+      <path id="i-github" fill="currentColor" stroke="none" d="M12 1.4a10.8 10.8 0 0 0-3.4 21c.54.1.74-.24.74-.52v-2.04c-3 .65-3.64-1.27-3.64-1.27-.49-1.25-1.2-1.58-1.2-1.58-.98-.67.08-.66.08-.66 1.08.08 1.65 1.12 1.65 1.12.97 1.65 2.53 1.17 3.15.9.1-.69.38-1.17.69-1.44-2.4-.27-4.92-1.2-4.92-5.34 0-1.18.42-2.15 1.11-2.91-.11-.27-.48-1.38.11-2.87 0 0 .9-.29 2.97 1.11a10.33 10.33 0 0 1 5.4 0c2.06-1.4 2.97-1.11 2.97-1.11.59 1.49.22 2.6.11 2.87.69.76 1.11 1.73 1.11 2.91 0 4.15-2.53 5.07-4.94 5.34.39.34.74 1 .74 2.01v2.96c0 .29.2.63.75.52A10.8 10.8 0 0 0 12 1.4Z"/>
     </defs>
   </svg>
   <header>
     <div class="topbar">
       <a class="brand" href="#tool">
-        <img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="44" height="44">
+        <img src="{{ url_for('static', filename='favicon.svg', v=9) }}" alt="" width="39" height="39">
         StreamVault
       </a>
       <button id="help" type="button">{{ icon('help') }}How it works</button>
-      <button id="theme" type="button" aria-label="Dark mode" aria-pressed="false">{{ icon('moon') }}{{ icon('sun') }}</button>
+      <button id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch theme">
+        {{ icon('sun') }}{{ icon('moon') }}
+      </button>
     </div>
   </header>
   <main class="shell">
-    <div class="intro">
-      <div>
-        <h1>YouTube downloader</h1>
-        <p>Save a video as MP4 or audio as MP3.</p>
-      </div>
-      <svg class="wave" viewBox="0 0 208 64" aria-hidden="true">
-        {% for h in [2,4,2,6,10,6,10,16,8,6,16,26,18,12,22,40,32,14,24,46,60,38,20,32,52,40,22,12,24,32,18,10,8,16,10,6,10,6,2,4,2] %}
-        <path d="M{{ loop.index0 * 5 + 4 }} {{ 32 - h // 2 }}v{{ h }}"/>
-        {% endfor %}
-      </svg>
-    </div>
     <form id="tool" class="download-form panel" data-provider="{{ provider }}" method="post" autocomplete="off" novalidate>
-      <label for="url-input">Video link</label>
-      <div class="controls">
-        <div class="field">
-          {{ icon('link') }}
-          <input id="url-input" type="url" required placeholder="Paste a YouTube link" spellcheck="false"
-                 autocapitalize="off" aria-describedby="helper-text">
-          <button id="paste" type="button">{{ icon('clipboard') }}Paste</button>
-          <button type="reset" aria-label="Reset" title="Clear link" hidden>{{ icon('close') }}</button>
-        </div>
-        <button class="primary" id="submit-button" type="submit" aria-haspopup="dialog">
-          {{ icon('download') }}<span>Download</span>
-        </button>
-      </div>
-      <div id="preview" aria-live="polite" hidden>
-        <div class="cover">{{ icon('video') }}</div>
-        <div class="details">
-          <strong dir="auto" id="video-title"></strong>
-          <span id="video-info"></span>
+      <div class="intro">
+        {% include 'landscape.html' %}
+        <div class="intro-copy">
+          <h1>YouTube Downloader</h1>
+          <p>Save MP4 video or extract MP3 audio.</p>
         </div>
       </div>
-      <p id="helper-text" role="status">Supports YouTube videos, Shorts and youtu.be links.</p>
-      <progress id="conversion-progress" max="100" aria-label="Conversion progress" hidden></progress>
-      <button id="recovery" class="secondary" type="button" hidden></button>
+      <div class="workspace">
+        <label for="url-input">Video link</label>
+        <div class="controls">
+          <div class="field">
+            {{ icon('link') }}
+            <input id="url-input" type="url" required placeholder="Paste a YouTube link" spellcheck="false"
+                   autocapitalize="off" aria-describedby="helper-text">
+            <button id="paste" type="button">{{ icon('clipboard') }}Paste</button>
+            <button type="reset" aria-label="Reset" title="Clear link" hidden>{{ icon('close') }}</button>
+          </div>
+          <button class="primary" id="submit-button" type="submit" aria-haspopup="dialog">
+            {{ icon('download') }}<span>Download</span>
+          </button>
+        </div>
+        <div id="preview" aria-live="polite" hidden>
+          <div class="cover">{{ icon('video') }}<span id="duration"></span></div>
+          <div class="details">
+            <strong dir="auto" id="video-title"></strong>
+            <span dir="auto" id="video-info"></span>
+            <a id="video-source" target="_blank" rel="noopener noreferrer" hidden>View on YouTube {{ icon('external') }}</a>
+          </div>
+        </div>
+        <p id="helper-text" role="status">Works with YouTube videos and Shorts.</p>
+        <progress id="conversion-progress" max="100" aria-label="Conversion progress" hidden></progress>
+        <button id="recovery" class="secondary" type="button" hidden></button>
+      </div>
     </form>
-
     <section class="history" aria-labelledby="history-heading">
       <div class="section-head">
-        <h2 id="history-heading">{{ icon('history') }}Download history</h2>
+        <h2 id="history-heading">{{ icon('history') }}Download history <span id="history-count"></span></h2>
+        <span class="local">{{ icon('monitor') }}This browser</span>
         <button id="clear" type="button" hidden>Clear all</button>
       </div>
       <div class="panel">
         <div id="empty">
-          <svg viewBox="0 0 88 62" width="88" height="62" aria-hidden="true">
-            <g stroke-width="1.5" stroke="var(--line-strong)" fill="var(--ground)">
-              <rect x="16" y="10" width="54" height="37" rx="6" transform="rotate(-12 43 29)"/>
-              <rect x="20" y="13" width="54" height="37" rx="6" transform="rotate(8 47 32)"/>
-              <rect x="17" y="18" width="54" height="37" rx="6" fill="var(--surface)"/>
-            </g>
-            <path d="M39 30q0-2 2-1l11 6.5q2 1 0 2.2L41 44q-2 1-2-1Z" fill="var(--accent)"/>
+          <svg viewBox="0 0 84 62" aria-hidden="true" class="tray">
+            <rect x="19" y="9" width="44" height="32" rx="5" transform="rotate(-10 41 25)" fill="var(--line)" stroke="var(--line-strong)"/>
+            <rect x="21" y="13" width="46" height="33" rx="5" transform="rotate(6 44 29)" fill="var(--surface)" stroke="var(--line-strong)"/>
+            <path d="M39 21q0-2 2-1l10 6q2 1 0 2L41 34q-2 1-2-1Z" fill="var(--accent)"/>
+            <path d="M12 38h17q3 0 4 3l1 2q1 2 4 2h9q3 0 4-2l1-2q1-3 4-3h17l-2 13q-1 5-6 5H20q-5 0-6-5Z" fill="var(--soft)" stroke="var(--line-strong)" stroke-width="1.4"/>
           </svg>
-          <h3>No downloads yet</h3>
-          <p>Downloads you start will appear here.</p>
+          <div><h3>No downloads yet</h3><p>Your download requests will appear here.</p></div>
         </div>
         <ol id="entries"></ol>
       </div>
@@ -104,8 +105,7 @@
         <div class="cover">{{ icon('video') }}</div>
         <div class="details">
           <a dir="auto" target="_blank" rel="noopener noreferrer"></a>
-          <span class="attributes"></span>
-          <time></time>
+          <div class="meta"><span class="file-type"></span><span class="attributes"></span><time></time></div>
         </div>
         <button class="again secondary" type="button" aria-label="Redownload" title="Start a new conversion">
           {{ icon('download') }}<span>Redownload</span>
@@ -114,6 +114,7 @@
       </li>
     </template>
     <footer>
+      <span class="credit">Made with <span class="heart" role="img" aria-label="love">♥</span> by <strong>Midhun Manesh</strong></span>
       <details class="privacy">
         <summary>{{ icon('lock') }}Download privacy{{ icon('chevron') }}</summary>
         <p>
@@ -127,7 +128,10 @@
           Only save content you own or have permission to download. Never paste passwords or browser cookies here.
         </p>
       </details>
-      <span>Created by Midhun Manesh</span>
+      <a class="github" href="https://github.com/midhunmanesh01-code/yt-dnl" target="_blank" rel="noopener noreferrer">
+        {{ icon('github') }}GitHub
+      </a>
+      <span class="version">v2.1</span>
     </footer>
   </main>
 
@@ -136,7 +140,7 @@
       <h2 id="quality-title">Choose a format</h2>
       <button class="modal-close" aria-label="Close dialog">{{ icon('close') }}</button>
     </div>
-    <p id="quality-hint">Select a quality to start downloading. Available resolution depends on the video.</p>
+    <p id="quality-hint">Select a format to start. Quality depends on the video.</p>
     {% for quality in ['480p', '720p', '1080p', 'mp3'] %}
     <button type="button" class="quality-btn" data-quality="{{ quality }}" aria-describedby="estimate-{{ quality }}"
             aria-label="{{ 'MP3' if quality == 'mp3' else quality }}">
@@ -168,7 +172,7 @@
     </form>
   </dialog>
   {% for script in ['providers', 'video', 'history', 'script'] %}
-  <script src="{{ url_for('static', filename=script + '.js', v=8) }}"></script>
+  <script src="{{ url_for('static', filename=script + '.js', v=9) }}"></script>
   {% endfor %}
 </body>
 </html>

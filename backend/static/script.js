@@ -11,6 +11,9 @@ const paste = document.getElementById('paste');
 const preview = document.getElementById('preview');
 const previewTitle = document.getElementById('video-title');
 const previewInfo = document.getElementById('video-info');
+const cover = preview.querySelector('.cover');
+const duration = document.getElementById('duration');
+const sourceLink = document.getElementById('video-source');
 const helper = document.getElementById('helper-text');
 const hint = helper.textContent;
 const sizeNote = document.getElementById('size-note');
@@ -40,20 +43,28 @@ function updatePreview(entry = null) {
     pending = null;
     metadata = {};
     preview.hidden = true;
-    preview.classList.remove('loading');
-    showCover(preview.querySelector('.cover'), '');
+    preview.classList.remove('loading', 'ready');
+    preview.setAttribute('aria-busy', 'false');
+    duration.textContent = '';
+    sourceLink.hidden = true;
+    previewTitle.removeAttribute('title');
+    showCover(cover, null);
     for (const label of qualityModal.querySelectorAll('small')) label.textContent = '';
     if (!id || primary !== providers.direct) return;
     preview.hidden = false;
+    sourceLink.href = watchUrl(id);
     sizeNote.textContent = 'Size estimates unavailable.';
     if (entry) {
         metadata = {title: entry.title, thumbnail: entry.thumbnail};
         previewTitle.textContent = entry.title || 'YouTube video';
         previewInfo.textContent = 'From download history';
-        showCover(preview.querySelector('.cover'), entry.thumbnail);
+        showCover(cover, id, entry.thumbnail);
+        preview.classList.add('ready');
+        sourceLink.hidden = false;
         return;
     }
     preview.classList.add('loading');
+    preview.setAttribute('aria-busy', 'true');
     sizeNote.textContent = 'Checking sizes… You can select a format now.';
     previewTitle.textContent = 'Loading preview…';
     previewInfo.textContent = 'You can choose a format now.';
@@ -67,12 +78,15 @@ async function loadPreview(id) {
         const data = await providers.info(watchUrl(id), controller);
         if (controller !== pending || id !== currentId || controller.signal.aborted) return;
         if (data.id !== id || !videoTitle(data.title)) throw new Error();
-        metadata = {title: videoTitle(data.title), thumbnail: thumbnailUrl(data.thumbnail, id)};
+        metadata = {title: videoTitle(data.title), thumbnail: thumbnailUrl(data.thumbnail, id) ||
+            'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'};
         previewTitle.textContent = metadata.title;
-        const duration = typeof data.duration === 'string' && /^(?:\d+:){1,2}\d{2}$/.test(data.duration)
+        previewTitle.title = metadata.title;
+        duration.textContent = typeof data.duration === 'string' && /^(?:\d+:){1,2}\d{2}$/.test(data.duration)
             ? data.duration : '';
-        previewInfo.textContent = [videoTitle(data.uploader), duration].filter(Boolean).join(' · ');
-        showCover(preview.querySelector('.cover'), metadata.thumbnail);
+        previewInfo.textContent = videoTitle(data.uploader);
+        sourceLink.hidden = false;
+        showCover(cover, id, metadata.thumbnail);
         let estimated = false;
         for (const button of qualityModal.querySelectorAll('[data-quality]')) {
             const estimate = estimateSize(data.formats, button.dataset.quality);
@@ -87,7 +101,10 @@ async function loadPreview(id) {
         previewInfo.textContent = 'You can still try downloading.';
         sizeNote.textContent = 'Size estimates unavailable.';
     } finally {
-        if (controller === pending) preview.classList.remove('loading');
+        if (controller === pending) {
+            preview.classList.replace('loading', 'ready');
+            preview.setAttribute('aria-busy', 'false');
+        }
     }
 }
 
@@ -189,7 +206,8 @@ async function run(prepare, fallback, selection) {
         historyList.record({
             ...selection, startedAt: Date.now(), sizeBytes: file.sizeBytes,
             title: metadata.title || videoTitle(file.title),
-            thumbnail: metadata.thumbnail || thumbnailUrl(file.thumbnail, videoId(selection.url))
+            thumbnail: cover.querySelector('img.loaded')?.src || metadata.thumbnail ||
+                thumbnailUrl(file.thumbnail, videoId(selection.url))
         });
     } catch (error) {
         helper.classList.add('error');

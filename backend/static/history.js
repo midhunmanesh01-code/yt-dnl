@@ -1,16 +1,3 @@
-function showCover(element, url, lazy = false) {
-    element.querySelector('img')?.remove();
-    if (!url) return;
-    const image = new Image();
-    image.alt = '';
-    image.referrerPolicy = 'no-referrer';
-    image.crossOrigin = 'anonymous';
-    if (lazy) image.loading = 'lazy';
-    image.onerror = () => image.remove();
-    image.src = url;
-    element.append(image);
-}
-
 function downloadHistory(redownload) {
     const key = 'streamvault.history.v1';
     const list = document.querySelector('#entries');
@@ -72,18 +59,19 @@ function downloadHistory(redownload) {
     function render() {
         empty.hidden = Boolean(entries.length);
         clear.hidden = !entries.length;
-        note.textContent = memoryOnly ? 'Storage unavailable. Changes only apply to this tab.'
-            : entries.length ? 'This browser keeps up to 50 requests. Check your downloads for saved files.' : '';
+        note.textContent = memoryOnly ? 'Storage unavailable. Changes only apply to this tab.' : '';
+        document.getElementById('history-count').textContent = entries.length || '';
         const rows = document.createDocumentFragment();
         for (const entry of entries) {
             const row = template.content.firstElementChild.cloneNode(true);
             const link = row.querySelector('a');
             link.textContent = entry.title || 'YouTube video · ' + videoId(entry.url);
+            link.title = link.textContent;
             link.href = entry.url;
-            showCover(row.querySelector('.cover'), entry.thumbnail, true);
-            const format = entry.format === 'MP3' ? 'MP3' : entry.quality + ' MP4';
-            row.querySelector('.attributes').textContent = format +
-                (entry.sizeBytes ? ' · ' + displaySize(entry.sizeBytes) : '');
+            if (entry.thumbnail) showCover(row.querySelector('.cover'), videoId(entry.url), entry.thumbnail, true);
+            row.querySelector('.file-type').textContent = entry.format;
+            const attributes = [entry.format === 'MP4' ? entry.quality : '', entry.sizeBytes ? displaySize(entry.sizeBytes) : ''];
+            row.querySelector('.attributes').textContent = attributes.filter(Boolean).join(' · ');
             const time = row.querySelector('time');
             time.dateTime = new Date(entry.startedAt).toISOString();
             time.textContent = dateFormat.format(entry.startedAt);
