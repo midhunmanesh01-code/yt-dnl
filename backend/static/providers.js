@@ -5,6 +5,7 @@ const providers = (() => {
     const api = origin + '/api/v1/download';
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     let retryAt = 0;
+    let infoRetryAt = 0;
 
     class ConversionError extends Error {
         constructor(message, fallback = false) {
@@ -23,7 +24,7 @@ const providers = (() => {
         return new ConversionError('This file has expired. Choose a format to prepare a new download.');
     }
 
-    function failure(response, data, external) {
+    function failure(response, data, external, metadata) {
         const status = response.status;
         if (!external) {
             return new ConversionError(data?.message || 'StreamVault is unavailable. Please try later.');
@@ -31,6 +32,10 @@ const providers = (() => {
         if (status === 429) {
             const delay = response.headers.get('Retry-After') || data?.retryAfterSeconds;
             const until = /^\d+$/.test(delay) ? Date.now() + Number(delay) * 1000 : Date.parse(delay);
+            if (metadata) {
+                infoRetryAt = Number.isFinite(until) ? until : Date.now() + 60000;
+                return new ConversionError('Preview temporarily unavailable.');
+            }
             retryAt = Number.isFinite(until) ? until : 0;
             return limitError();
         }
@@ -54,9 +59,9 @@ const providers = (() => {
         return new ConversionError('This video or format cannot be processed. Check the link or try another format.');
     }
 
-    async function request(path, body, external = true) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 30000);
+    async function request(path, body, external = true, previewController = null) {
+        const controller = previewController || new AbortController();
+        const timer = setTimeout(() => controller.abort(), previewController ? 18000 : 30000);
         try {
             const response = await fetch(path, {
                 method: body ? 'POST' : 'GET',
@@ -71,7 +76,7 @@ const providers = (() => {
             } catch (error) {
                 if (error.name !== 'SyntaxError') throw error;
             }
-            if (!response.ok) throw failure(response, data, external);
+            if (!response.ok) throw failure(response, data, external, previewController);
             if (!data || (external && (!data.success || !data.data))) {
                 throw new ConversionError('The conversion service returned an invalid response. Try again later.');
             }
@@ -84,6 +89,11 @@ const providers = (() => {
         } finally {
             clearTimeout(timer);
         }
+    }
+
+    async function info(url, controller) {
+        if (Math.max(infoRetryAt, retryAt) > Date.now()) throw limitError();
+        return request(origin + '/api/v1/info', {url}, true, controller);
     }
 
     async function direct(url, quality, report) {
@@ -111,6 +121,9 @@ const providers = (() => {
                 throw new ConversionError('StreamVault blocked an invalid download link.');
             }
             return {
+                sizeBytes: file.sizeBytes,
+                title: file.title || job.title,
+                thumbnail: file.thumbnail || job.thumbnail,
                 save() {
                     const a = document.createElement('a');
                     a.href = link.href;
@@ -151,7 +164,7 @@ const providers = (() => {
             await wait(1500);
             const job = await request('/jobs/status', {token}, false);
             if (job.state === 'ready') {
-                return {save() {
+                return {sizeBytes: job.sizeBytes, save() {
                     const form = document.createElement('form');
                     form.method = 'POST';
                     form.action = '/jobs/file';
@@ -170,5 +183,5 @@ const providers = (() => {
         throw new ConversionError('StreamVault timed out. Try a shorter video later.');
     }
 
-    return {direct, ytdlp, ConversionError};
+    return {direct, ytdlp, info, ConversionError};
 })();
