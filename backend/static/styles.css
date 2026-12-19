@@ -378,6 +378,7 @@ footer {
   color: var(--muted);
 }
 .credit { margin-right: auto; }
+.heart { color: var(--accent); font-size: 1.2em; line-height: 1; vertical-align: -0.05em; }
 .credit strong { color: var(--secondary); font-weight: 600; }
 summary, .github { font-size: inherit; font-weight: 500; color: inherit; gap: 6px; min-height: 36px; }
 summary { list-style: none; }
