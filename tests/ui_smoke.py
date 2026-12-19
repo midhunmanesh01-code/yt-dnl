@@ -42,6 +42,8 @@ def check(browser, width, height, origin):
             return route.fulfill(status=204, headers={**headers, "Access-Control-Allow-Methods": "GET, POST",
                                                      "Access-Control-Allow-Headers": "content-type"})
         assert "cookie" not in request.all_headers() and "referer" not in request.all_headers()
+        if request.url == provider + "/api/v1/info":
+            return route.fulfill(status=503, headers=headers, json={"error": "PRIVATE_MARKER"})
         if request.method == "POST":
             assert request.url == provider + "/api/v1/download?wait=false"
             posts.append(request.post_data_json)

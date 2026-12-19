@@ -52,7 +52,7 @@ def response_headers(response):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
             "form-action 'self'; connect-src 'self' https://save.brianrianrehan.com; "
-            "style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com"
+            "img-src 'self' https://i.ytimg.com; style-src 'self'; font-src 'self'"
         )
     if response.status_code == 429:
         remaining = math.ceil(youtube_resume_at - monotonic())
