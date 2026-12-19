@@ -9,13 +9,21 @@ from werkzeug.serving import make_server
 from backend import app
 from tests.live_provider import VIDEO
 
-SCREENS = Path("screenshots")
+SCREENS = Path("screenshots/refinement")
 
 
 def capture(page, name, width, height):
     page.set_viewport_size({"width": width, "height": height})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.screenshot(path=SCREENS / f"{name}.png", full_page=not page.locator("dialog[open]").count())
+
+
+def compare_themes(page, state):
+    for theme in ("light", "dark"):
+        page.mouse.move(0, 0)
+        for device, width, height in (("desktop", 1440, 900), ("tablet", 768, 1024), ("mobile", 390, 844)):
+            capture(page, f"{state}-{theme}-{device}", width, height)
+        page.locator("#theme").click()
 
 
 if __name__ == "__main__":
@@ -26,36 +34,48 @@ if __name__ == "__main__":
         try:
             page = browser.new_page()
             page.emulate_media(reduced_motion="reduce")
-            page.on("pageerror", lambda error: print(str(error)))
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{server.server_port}/")
-            capture(page, "desktop", 1440, 900)
+            compare_themes(page, "empty")
             capture(page, "compact", 320, 568)
             page.locator("#url-input").fill(VIDEO)
+            page.locator("#url-input").blur()
+            capture(page, "loading", 1280, 860)
             page.locator("#preview:not(.loading)").wait_for(timeout=22000)
             print(page.locator("#preview").inner_text(), flush=True)
             assert page.locator("#video-title").inner_text() == "Big Buck Bunny"
-            page.locator("#preview img").evaluate("img => img.decode()", timeout=10000)
-            assert "/YE7VzlLtp-4/" in page.locator("#preview img").get_attribute("src")
-            page.locator("#url-input").blur()
-            capture(page, "mobile", 390, 844)
-            capture(page, "tablet", 768, 1024)
+            assert "Blender" in page.locator("#video-info").inner_text()
+            assert page.locator("#duration").inner_text()
+            image = page.locator("#preview img.loaded")
+            image.evaluate("img => img.decode()", timeout=12000)
+            primary = image.get_attribute("src")
+            assert "/YE7VzlLtp-4/" in primary
+            compare_themes(page, "preview")
             page.locator("#submit-button").click()
             print(page.locator("#quality-modal").inner_text())
             capture(page, "formats", 1440, 900)
             capture(page, "compact-formats", 320, 568)
             page.keyboard.press("Escape")
-            page.locator("#theme").click()
-            capture(page, "dark", 1280, 800)
-            page.locator("#theme").click()
             # Exercise a populated layout in this disposable browser context only.
             page.evaluate("""url => historyList.record({
                 url, ...metadata, startedAt: Date.now(), quality: '720p'
             })""", VIDEO)
             page.locator("[type=reset]").click()
             page.locator("#url-input").blur()
-            page.locator("#entries img").evaluate("img => img.decode()", timeout=10000)
+            page.locator("#entries img.loaded").evaluate("img => img.decode()", timeout=12000)
             capture(page, "sample-history", 1280, 800)
             capture(page, "sample-history-mobile", 390, 844)
+            # A fresh document avoids reusing the successfully decoded primary.
+            # Only its failure is simulated. The fallback is a real YouTube image.
+            page.route(primary, lambda route: route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"}))
+            page.reload()
+            fallback = page.locator("#entries img.loaded")
+            fallback.evaluate("img => img.decode()", timeout=12000)
+            assert fallback.get_attribute("src") != primary
+            assert "/YE7VzlLtp-4/" in fallback.get_attribute("src")
+            print("Recovered with", fallback.get_attribute("src"))
+            assert not errors, errors
         finally:
             browser.close()
             server.shutdown()

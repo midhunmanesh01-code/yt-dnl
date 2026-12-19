@@ -24,7 +24,7 @@ def check(browser, width, height, origin):
     # Accelerate polling and exercise AbortController without a 30-second delay.
     page.add_init_script("""const delay = window.setTimeout;
         window.setTimeout = (fn, ms, ...args) =>
-          delay(fn, window.testTimeout && ms === 30000 ? 10 :
+          delay(fn, window.testTimeout && ms === 30000 ? 300 :
             [3000, 1500].includes(ms) ? 250 : ms, ...args);""")
     mode = "ok"
     posts = []
