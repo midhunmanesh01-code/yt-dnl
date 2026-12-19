@@ -45,7 +45,7 @@ def verify(browser, origin, quality, mobile):
     served, observed, errors = [], [], []
     sizes = []
     started = []
-    page.on("pageerror", lambda _: errors.append("Browser script error"))
+    page.on("pageerror", lambda error: errors.append(error.name))
 
     def record(request):
         target = urlsplit(request.url)
@@ -101,7 +101,14 @@ def verify(browser, origin, quality, mobile):
         assert started and (not sizes or sizes[-1] == size), (sizes, size)
         assert len(observed) == 1 and observed[0]["url"] == VIDEO
         assert all(p == "/" or p.startswith("/static/") for p in served), served
-        assert page.url == origin and len(page.context.pages) == 1 and not errors
+        assert page.url == origin, f"Unexpected navigation to host {urlsplit(page.url).hostname}"
+        assert len(page.context.pages) == 1, "Unexpected new browser tab"
+        assert not errors, errors
+        if page.locator("#entries").count():
+            entry = page.evaluate("JSON.parse(localStorage.getItem('streamvault.history.v1'))[0]")
+            assert entry["url"] == VIDEO and entry["quality"] == quality
+            if sizes:
+                assert entry["sizeBytes"] == size and "Actual size" in page.locator("#helper-text").inner_text()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         print(f"  {size} bytes, ready {started[0]-begin:.1f}s, total {end-begin:.1f}s, "
               f"{size/1048576/(end-started[0]):.2f} MiB/s, app paths: {served}", flush=True)
