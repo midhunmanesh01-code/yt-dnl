@@ -1,209 +1,174 @@
+{% macro icon(name) -%}
+  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>StreamVault - YouTube Downloader</title>
-    <meta
-      name="description"
-      content="Premium Free YouTube video downloader with a clean UI. Paste a public YouTube video URL and download in MP4/audio format. No login, no ads, just fast and easy video downloads."
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700;800&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=7) }}">
-  </head>
-  <body>
-    <main class="shell">
-      <header class="topbar">
-        <a class="brand" href="#top" aria-label="StreamVault home">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 64" role="img" aria-label="StreamVault logo" focusable="false">
-              <defs>
-                <linearGradient id="streamvault-gradient" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-                  <stop offset="0" stop-color="#ff736b" />
-                  <stop offset="0.55" stop-color="#ff3b30" />
-                  <stop offset="1" stop-color="#b91c1c" />
-                </linearGradient>
-              </defs>
-              <rect x="8.5" y="8.5" width="47" height="47" rx="15" fill="url(#streamvault-gradient)" />
-              <path
-                d="M24.8 21.8c0-1.6 1.8-2.6 3.2-1.8l13.8 8.1c1.4.8 1.4 2.8 0 3.6L28 39.8c-1.4.8-3.2-.2-3.2-1.8V21.8Z"
-                fill="rgba(255,255,255,0.95)"
-              />
-              <path
-                d="M19.8 45.2c4 2.4 7.7 3.6 12.2 3.6s8.2-1.2 12.2-3.6"
-                fill="none"
-                stroke="rgba(255,255,255,0.34)"
-                stroke-width="2.2"
-                stroke-linecap="round"
-              />
-            </svg>
-          </span>
-          <span>
-            <strong>StreamVault</strong>
-            <span>YouTube video downloader</span>
-          </span>
-        </a>
-        <nav class="top-links" aria-label="Page sections">
-          <a href="#tool">Tool</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#formats">Formats</a>
-        </nav>
-      </header>
-
-      <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a href="#tool">Tools</a>
-        <span>›</span>
-        <span>YouTube Video Downloader</span>
-      </nav>
-
-      <section class="hero" id="top" aria-labelledby="title">
-        <div class="hero-copy">
-          <div class="badge">Tools</div>
-          <h1 id="title">YouTube Video Downloader</h1>
-          <p class="subtitle">
-            Paste a public YouTube link, choose your video quality or MP3, and save the file to your device.
-          </p>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamVault · YouTube downloader</title>
+  <meta name="description" content="Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission to save.">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=8) }}">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <defs>
+      <g id="i-help"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.3 2.4Q12 12.3 12 13.5M12 16.5v.1"/></g>
+      <g id="i-link"><path d="m9 15 6-6M10 7l2.4-2.4a5 5 0 0 1 7 7L17 14m-3 3-2.4 2.4a5 5 0 0 1-7-7L7 10"/></g>
+      <g id="i-clipboard"><rect x="8" y="2" width="8" height="5" rx="1.5"/><path d="M8 4H6q-2 0-2 2v13q0 2 2 2h12q2 0 2-2V6q0-2-2-2h-2"/></g>
+      <path id="i-close" d="m6 6 12 12M18 6 6 18"/>
+      <path id="i-download" d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/>
+      <g id="i-history"><path d="M3 5v5h5M3.3 10a9 9 0 1 1 .8 6M12 7.5V12l3 2"/></g>
+      <path id="i-delete" d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>
+      <g id="i-lock"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></g>
+      <path id="i-chevron" d="m6 9 6 6 6-6"/>
+      <g id="i-video"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3Z"/></g>
+      <g id="i-audio"><circle cx="5.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M8 18V6l11-3v13"/></g>
+      <path id="i-moon" d="M20.6 14.5A9 9 0 0 1 9.5 3.4a9 9 0 1 0 11.1 11.1Z"/>
+      <g id="i-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+    </defs>
+  </svg>
+  <header>
+    <div class="topbar">
+      <a class="brand" href="#tool">
+        <img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="44" height="44">
+        StreamVault
+      </a>
+      <button id="help" type="button">{{ icon('help') }}How it works</button>
+      <button id="theme" type="button" aria-label="Dark mode" aria-pressed="false">{{ icon('moon') }}{{ icon('sun') }}</button>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>YouTube downloader</h1>
+        <p>Save a video as MP4 or audio as MP3.</p>
+      </div>
+      <svg class="wave" viewBox="0 0 208 64" aria-hidden="true">
+        {% for h in [2,4,2,6,10,6,10,16,8,6,16,26,18,12,22,40,32,14,24,46,60,38,20,32,52,40,22,12,24,32,18,10,8,16,10,6,10,6,2,4,2] %}
+        <path d="M{{ loop.index0 * 5 + 4 }} {{ 32 - h // 2 }}v{{ h }}"/>
+        {% endfor %}
+      </svg>
+    </div>
+    <form id="tool" class="download-form panel" data-provider="{{ provider }}" method="post" autocomplete="off" novalidate>
+      <label for="url-input">Video link</label>
+      <div class="controls">
+        <div class="field">
+          {{ icon('link') }}
+          <input id="url-input" type="url" required placeholder="Paste a YouTube link" spellcheck="false"
+                 autocapitalize="off" aria-describedby="helper-text">
+          <button id="paste" type="button">{{ icon('clipboard') }}Paste</button>
+          <button type="reset" aria-label="Reset" title="Clear link" hidden>{{ icon('close') }}</button>
         </div>
-
-        <section class="tool-card" id="tool" aria-labelledby="panel-title">
-          <div class="card-head">
-            <label class="section-label" for="url-input">Video URL *</label>
-            <h2 id="panel-title">Paste YouTube link</h2>
-          </div>
-
-          <form class="download-form" data-provider="{{ provider }}" action="#" method="post" autocomplete="off">
-            <div class="field-row">
-              <input
-                id="url-input"
-                type="url"
-                required
-                placeholder="https://www.youtube.com/watch?v=VIDEO_ID"
-                aria-describedby="helper-text"
-              />
-              <p id="helper-text" class="helper-text" role="status">Paste a link to a single YouTube video.</p>
-            </div>
-            <progress id="conversion-progress" max="100" aria-label="Conversion progress" hidden></progress>
-            <button id="recovery" type="button" class="button-secondary" hidden></button>
-            <div class="button-row">
-              <button class="button-secondary" type="reset">Reset</button>
-              <button id="submit-button" type="submit">Download YT Video</button>
-            </div>
-          </form>
-        </section>
-      </section>
-
-      <section class="promo-card" aria-labelledby="promo-title">
-        <p class="promo-label">Free tool</p>
-        <h2 id="promo-title">Public downloads work without sign-in</h2>
-        <p>Only save content you own or have permission to download. Never paste passwords or browser cookies into this page.</p>
-      </section>
-
-      <section class="how-grid" id="how-it-works" aria-labelledby="how-title">
-        <div class="section-head">
-          <p class="section-label">How to download YouTube videos</p>
-          <h2 id="how-title">Simple three-step workflow</h2>
-        </div>
-
-        <div class="steps-grid">
-          <article>
-            <span>1</span>
-            <h3>Copy video URL</h3>
-            <p>Copy the YouTube video link from browser or share menu.</p>
-          </article>
-          <article>
-            <span>2</span>
-            <h3>Paste link</h3>
-            <p>Paste the URL into the field and prepare the request.</p>
-          </article>
-          <article>
-            <span>3</span>
-            <h3>Save file</h3>
-            <p>Choose the quality and download as MP4 or MP3.</p>
-          </article>
-        </div>
-      </section>
-
-      <section class="formats-card" id="formats" aria-labelledby="formats-title">
-        <div class="section-head">
-          <p class="section-label">Supported formats and quality</p>
-          <h2 id="formats-title">Recommended export options</h2>
-        </div>
-        <p class="formats-subtitle">
-          YouTube videos often provide multiple quality tiers depending on the upload source and
-          stream availability.
-        </p>
-
-        <div class="table-wrap" role="table" aria-label="Supported formats and quality">
-          <div class="table-row table-head" role="row">
-            <span role="columnheader">Quality</span>
-            <span role="columnheader">Resolution</span>
-            <span role="columnheader">File Size</span>
-            <span role="columnheader">Best For</span>
-          </div>
-          <div class="table-row" role="row">
-            <span role="cell" data-label="Quality">480p</span>
-            <span role="cell" data-label="Resolution">854x480</span>
-            <span role="cell" data-label="File Size">~15-35 MB/video</span>
-            <span role="cell" data-label="Best For">Standard desktop and mobile playback</span>
-          </div>
-          <div class="table-row" role="row">
-            <span role="cell" data-label="Quality">720p HD</span>
-            <span role="cell" data-label="Resolution">1280x720</span>
-            <span role="cell" data-label="File Size">~30-70 MB/video</span>
-            <span role="cell" data-label="Best For">Editing and repost workflows</span>
-          </div>
-          <div class="table-row" role="row">
-            <span role="cell" data-label="Quality">1080p</span>
-            <span role="cell" data-label="Resolution">1920x1080</span>
-            <span role="cell" data-label="File Size">~50-120 MB/video</span>
-            <span role="cell" data-label="Best For">High-quality downloads for archival and sharing</span>
-          </div>
-          <div class="table-row" role="row">
-            <span role="cell" data-label="Quality">Audio Only</span>
-            <span role="cell" data-label="Resolution">MP3</span>
-            <span role="cell" data-label="File Size">Varies by duration</span>
-            <span role="cell" data-label="Best For">Podcast clips, notes, and voice extraction</span>
-          </div>
-        </div>
-      </section>
-    </main>
-    <footer class="about-footer">
-      <details class="privacy">
-        <summary>Download privacy</summary>
-        {% if provider == "direct" %}
-        <p>A third-party service receives your video link, format choice and IP address to prepare your download.</p>
-        {% else %}
-        <p>StreamVault processes the video URL and format you select and deletes the temporary file after transfer or expiry.</p>
-        {% endif %}
-      </details>
-      <p>Created with <span class="heart">♥</span> by Midhun Manesh</p>
-    </footer>
-
-    <div id="quality-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="quality-title">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3 id="quality-title">Select Download Quality</h3>
-          <button class="modal-close" aria-label="Close dialog">×</button>
-        </div>
-        <div class="modal-body">
-          <p class="helper-text" id="quality-hint">Choose a video quality or MP3. Resolution depends on the available streams.</p>
-          <div class="quality-options">
-            <button class="quality-btn" data-quality="480p">480p</button>
-            <button class="quality-btn" data-quality="720p">720p</button>
-            <button class="quality-btn" data-quality="1080p">1080p</button>
-            <button class="quality-btn" data-quality="mp3">MP3</button>
-          </div>
+        <button class="primary" id="submit-button" type="submit" aria-haspopup="dialog">
+          {{ icon('download') }}<span>Download</span>
+        </button>
+      </div>
+      <div id="preview" aria-live="polite" hidden>
+        <div class="cover">{{ icon('video') }}</div>
+        <div class="details">
+          <strong dir="auto" id="video-title"></strong>
+          <span id="video-info"></span>
         </div>
       </div>
-    </div>
+      <p id="helper-text" role="status">Supports YouTube videos, Shorts and youtu.be links.</p>
+      <progress id="conversion-progress" max="100" aria-label="Conversion progress" hidden></progress>
+      <button id="recovery" class="secondary" type="button" hidden></button>
+    </form>
 
-    <script src="{{ url_for('static', filename='providers.js', v=7) }}"></script>
-    <script src="{{ url_for('static', filename='script.js', v=7) }}"></script>
-  </body>
+    <section class="history" aria-labelledby="history-heading">
+      <div class="section-head">
+        <h2 id="history-heading">{{ icon('history') }}Download history</h2>
+        <button id="clear" type="button" hidden>Clear all</button>
+      </div>
+      <div class="panel">
+        <div id="empty">
+          <svg viewBox="0 0 88 62" width="88" height="62" aria-hidden="true">
+            <g stroke-width="1.5" stroke="var(--line-strong)" fill="var(--ground)">
+              <rect x="16" y="10" width="54" height="37" rx="6" transform="rotate(-12 43 29)"/>
+              <rect x="20" y="13" width="54" height="37" rx="6" transform="rotate(8 47 32)"/>
+              <rect x="17" y="18" width="54" height="37" rx="6" fill="var(--surface)"/>
+            </g>
+            <path d="M39 30q0-2 2-1l11 6.5q2 1 0 2.2L41 44q-2 1-2-1Z" fill="var(--accent)"/>
+          </svg>
+          <h3>No downloads yet</h3>
+          <p>Downloads you start will appear here.</p>
+        </div>
+        <ol id="entries"></ol>
+      </div>
+      <p id="storage-note" role="status"></p>
+    </section>
+    <template id="entry">
+      <li>
+        <div class="cover">{{ icon('video') }}</div>
+        <div class="details">
+          <a dir="auto" target="_blank" rel="noopener noreferrer"></a>
+          <span class="attributes"></span>
+          <time></time>
+        </div>
+        <button class="again secondary" type="button" aria-label="Redownload" title="Start a new conversion">
+          {{ icon('download') }}<span>Redownload</span>
+        </button>
+        <button class="remove" type="button" aria-label="Delete from history" title="Delete from history">{{ icon('delete') }}</button>
+      </li>
+    </template>
+    <footer>
+      <details class="privacy">
+        <summary>{{ icon('lock') }}Download privacy{{ icon('chevron') }}</summary>
+        <p>
+          {% if provider == "direct" %}
+          A third-party service receives your video link and IP address for previews and your format choice for conversion.
+          YouTube serves thumbnails. If you choose the backup server, StreamVault processes your file and deletes it after transfer or expiry.
+          {% else %}
+          StreamVault processes the video URL and format you select and deletes the temporary file after transfer or expiry.
+          {% endif %}
+          History stays in this browser and records download requests. Only your browser can confirm a saved file.
+          Only save content you own or have permission to download. Never paste passwords or browser cookies here.
+        </p>
+      </details>
+      <span>Created by Midhun Manesh</span>
+    </footer>
+  </main>
+
+  <dialog id="quality-modal" aria-labelledby="quality-title">
+    <div class="section-head">
+      <h2 id="quality-title">Choose a format</h2>
+      <button class="modal-close" aria-label="Close dialog">{{ icon('close') }}</button>
+    </div>
+    <p id="quality-hint">Select a quality to start downloading. Available resolution depends on the video.</p>
+    {% for quality in ['480p', '720p', '1080p', 'mp3'] %}
+    <button type="button" class="quality-btn" data-quality="{{ quality }}" aria-describedby="estimate-{{ quality }}"
+            aria-label="{{ 'MP3' if quality == 'mp3' else quality }}">
+      {% if quality == 'mp3' %}{{ icon('audio') }}MP3 <span>Audio</span>
+      {% else %}{{ icon('video') }}{{ quality }} <span>MP4</span>{% endif %}
+      <small id="estimate-{{ quality }}"></small>{{ icon('download') }}
+    </button>
+    {% endfor %}
+    <p id="size-note" class="note" role="status"></p>
+  </dialog>
+  <dialog id="instructions" aria-labelledby="instructions-title">
+    <div class="section-head">
+      <h2 id="instructions-title">How it works</h2>
+      <button class="modal-close" aria-label="Close dialog">{{ icon('close') }}</button>
+    </div>
+    <ol>
+      <li>Paste a link to a single public YouTube video or Short you have permission to save.</li>
+      <li>Click Download and choose 480p, 720p, 1080p or MP3. You can continue even if the preview is unavailable.</li>
+      <li>Keep this tab open during conversion. Check your browser’s downloads for the file.</li>
+    </ol>
+    <p>History keeps the last 50 download requests in this browser. Redownload starts a new conversion.</p>
+  </dialog>
+  <dialog id="confirm-clear" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Clear download history?</h2>
+    <p>This removes all entries from this browser. Your saved files stay on your device.</p>
+    <form method="dialog">
+      <button class="secondary" value="cancel" autofocus>Cancel</button>
+      <button class="primary" value="clear">Clear history</button>
+    </form>
+  </dialog>
+  {% for script in ['providers', 'video', 'history', 'script'] %}
+  <script src="{{ url_for('static', filename=script + '.js', v=8) }}"></script>
+  {% endfor %}
+</body>
 </html>

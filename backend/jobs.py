@@ -20,6 +20,7 @@ class Job:
     folder: TemporaryDirectory | None = None
     path: Path | None = None
     name: str = ""
+    size_bytes: int | None = None
     expires: float = 0
     timer: Timer | None = None
 
@@ -82,6 +83,10 @@ class Downloads:
         else:
             status, message = 200, "Your file is ready."
             job.folder, job.path, job.name = folder, path, name
+            try:
+                job.size_bytes = path.stat().st_size
+            except OSError:
+                pass  # Optional metadata must never prevent collection.
         if folder and not job.folder:
             try:
                 folder.cleanup()
@@ -112,4 +117,7 @@ class Downloads:
                     raise DownloadError("The file is not ready.", 409)
                 job.timer.cancel()
                 return self.jobs.pop(token)
-            return {"state": job.state, "message": job.message}, job.status
+            result = {"state": job.state, "message": job.message}
+            if job.state == "ready" and job.size_bytes:
+                result["sizeBytes"] = job.size_bytes
+            return result, job.status

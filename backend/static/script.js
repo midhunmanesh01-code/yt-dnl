@@ -6,59 +6,154 @@ const recovery = document.getElementById('recovery');
 const progress = document.getElementById('conversion-progress');
 const primary = providers[downloadForm.dataset.provider];
 const reset = downloadForm.querySelector('[type=reset]');
-const publicLabel = submitButton.textContent;
+const buttonLabel = submitButton.querySelector('span');
+const paste = document.getElementById('paste');
+const preview = document.getElementById('preview');
+const previewTitle = document.getElementById('video-title');
+const previewInfo = document.getElementById('video-info');
 const helper = document.getElementById('helper-text');
 const hint = helper.textContent;
+const sizeNote = document.getElementById('size-note');
 
-function videoId(value) {
+const historyList = downloadHistory(entry => {
+    if (submitButton.disabled) return;
+    urlInput.value = entry.url;
+    clearResult();
+    updatePreview(entry);
+    downloadForm.scrollIntoView({block: 'nearest'});
+    downloadVideo(entry.quality);
+});
+
+let currentId = null;
+let metadata = {};
+let timer;
+let pending;
+
+function updatePreview(entry = null) {
+    const id = videoId(urlInput.value.trim());
+    paste.hidden = Boolean(urlInput.value);
+    reset.hidden = !paste.hidden;
+    if (id === currentId && !entry) return;
+    currentId = id;
+    clearTimeout(timer);
+    pending?.abort();
+    pending = null;
+    metadata = {};
+    preview.hidden = true;
+    preview.classList.remove('loading');
+    showCover(preview.querySelector('.cover'), '');
+    for (const label of qualityModal.querySelectorAll('small')) label.textContent = '';
+    if (!id || primary !== providers.direct) return;
+    preview.hidden = false;
+    sizeNote.textContent = 'Size estimates unavailable.';
+    if (entry) {
+        metadata = {title: entry.title, thumbnail: entry.thumbnail};
+        previewTitle.textContent = entry.title || 'YouTube video';
+        previewInfo.textContent = 'From download history';
+        showCover(preview.querySelector('.cover'), entry.thumbnail);
+        return;
+    }
+    preview.classList.add('loading');
+    sizeNote.textContent = 'Checking sizes… You can select a format now.';
+    previewTitle.textContent = 'Loading preview…';
+    previewInfo.textContent = 'You can choose a format now.';
+    timer = setTimeout(() => loadPreview(id), 450);
+}
+
+async function loadPreview(id) {
+    const controller = new AbortController();
+    pending = controller;
     try {
-        const url = new URL(value);
-        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
-        let id;
-        if (url.host === 'youtu.be') {
-            id = url.pathname.slice(1).replace(/\/$/, '');
-        } else if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(url.host)) {
-            if (url.pathname === '/watch' && url.searchParams.getAll('v').length === 1) {
-                id = url.searchParams.get('v');
-            } else {
-                id = url.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})\/?$/)?.[1];
-            }
+        const data = await providers.info(watchUrl(id), controller);
+        if (controller !== pending || id !== currentId || controller.signal.aborted) return;
+        if (data.id !== id || !videoTitle(data.title)) throw new Error();
+        metadata = {title: videoTitle(data.title), thumbnail: thumbnailUrl(data.thumbnail, id)};
+        previewTitle.textContent = metadata.title;
+        const duration = typeof data.duration === 'string' && /^(?:\d+:){1,2}\d{2}$/.test(data.duration)
+            ? data.duration : '';
+        previewInfo.textContent = [videoTitle(data.uploader), duration].filter(Boolean).join(' · ');
+        showCover(preview.querySelector('.cover'), metadata.thumbnail);
+        let estimated = false;
+        for (const button of qualityModal.querySelectorAll('[data-quality]')) {
+            const estimate = estimateSize(data.formats, button.dataset.quality);
+            button.querySelector('small').textContent = estimate;
+            if (estimate) estimated = true;
         }
-        return id && /^[\w-]{11}$/.test(id) ? id : null;
+        sizeNote.textContent = estimated ? 'Estimates use source track sizes. Final sizes can vary.'
+            : 'Size estimates unavailable.';
     } catch {
-        return null;
+        if (controller !== pending || id !== currentId) return;
+        previewTitle.textContent = 'Preview unavailable';
+        previewInfo.textContent = 'You can still try downloading.';
+        sizeNote.textContent = 'Size estimates unavailable.';
+    } finally {
+        if (controller === pending) preview.classList.remove('loading');
     }
 }
 
 function clearResult() {
     recovery.hidden = progress.hidden = true;
     recovery.onclick = null;
-    helper.textContent = hint;
+    helper.textContent = videoId(urlInput.value.trim()) ? '' : hint;
+    helper.classList.remove('error');
+    urlInput.removeAttribute('aria-invalid');
 }
 
-downloadForm.addEventListener('input', clearResult);
-downloadForm.addEventListener('reset', clearResult);
-downloadForm.addEventListener('submit', (event) => {
+urlInput.addEventListener('input', () => {
+    clearResult();
+    updatePreview();
+});
+downloadForm.addEventListener('reset', () => {
+    urlInput.value = '';
+    clearResult();
+    updatePreview();
+    urlInput.focus();
+});
+paste.onclick = async () => {
+    urlInput.focus();
+    try {
+        const value = await navigator.clipboard.readText();
+        if (urlInput.value || urlInput.readOnly) return;
+        urlInput.value = value.trim();
+        urlInput.dispatchEvent(new Event('input'));
+    } catch {
+        if (!urlInput.value) helper.textContent = 'Paste the link directly into the field.';
+    }
+};
+
+downloadForm.addEventListener('submit', event => {
     event.preventDefault();
     if (submitButton.disabled) return;
-    if (!videoId(urlInput.value.trim())) {
+    updatePreview();
+    if (!currentId) {
         helper.textContent = 'Enter a valid YouTube video link.';
+        helper.classList.add('error');
+        urlInput.setAttribute('aria-invalid', 'true');
         urlInput.focus();
         return;
     }
     clearResult();
-    qualityModal.hidden = false;
+    qualityModal.showModal();
     qualityModal.querySelector('.quality-btn').focus();
 });
 
-qualityModal.querySelector('.modal-close').addEventListener('click', closeQualityModal);
+document.querySelector('#help').onclick = () => document.querySelector('#instructions').showModal();
+const theme = document.querySelector('#theme');
+theme.onclick = () => {
+    theme.setAttribute('aria-pressed', document.documentElement.classList.toggle('dark'));
+};
+for (const dialog of document.querySelectorAll('dialog')) {
+    const close = dialog.querySelector('.modal-close');
+    if (close) close.onclick = () => dialog.close();
+    dialog.addEventListener('click', event => {
+        if (event.target !== dialog) return;
+        const box = dialog.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right ||
+            event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+    });
+}
 for (const button of qualityModal.querySelectorAll('[data-quality]')) {
     button.addEventListener('click', () => downloadVideo(button.dataset.quality));
-}
-
-function closeQualityModal() {
-    qualityModal.hidden = true;
-    submitButton.focus();
 }
 
 function report(message, percent) {
@@ -75,55 +170,51 @@ function offer(label, action) {
     recovery.hidden = false;
 }
 
-async function run(prepare, fallback) {
+async function run(prepare, fallback, selection) {
     if (submitButton.disabled) return;
     clearResult();
     submitButton.disabled = reset.disabled = urlInput.readOnly = true;
-    submitButton.textContent = 'Preparing…';
+    historyList.setBusy(true);
+    document.body.classList.add('preparing');
+    buttonLabel.textContent = 'Preparing…';
     report('Checking available formats');
     try {
         const file = await prepare();
         file.save();
-        helper.textContent = 'File ready. Check your browser’s downloads.';
+        const size = validSize(file.sizeBytes) ? 'Actual size ' + displaySize(file.sizeBytes) + '. ' : '';
+        helper.textContent = size + 'Download requested. Check your browser’s downloads.';
         if (file.refresh) {
-            offer('Get a fresh download link', () => run(file.refresh));
+            offer('Get a fresh download link', () => run(file.refresh, null, selection));
         }
+        historyList.record({
+            ...selection, startedAt: Date.now(), sizeBytes: file.sizeBytes,
+            title: metadata.title || videoTitle(file.title),
+            thumbnail: metadata.thumbnail || thumbnailUrl(file.thumbnail, videoId(selection.url))
+        });
     } catch (error) {
+        helper.classList.add('error');
         helper.textContent = error instanceof providers.ConversionError
             ? error.message : 'Could not prepare your download. Please try later.';
         if (error.fallback && fallback) {
-            offer('Try StreamVault’s backup server', () => run(fallback));
+            offer('Try StreamVault’s backup server', () => run(fallback, null, selection));
         }
     } finally {
         progress.hidden = true;
         submitButton.disabled = reset.disabled = urlInput.readOnly = false;
-        submitButton.textContent = publicLabel;
+        historyList.setBusy(false);
+        document.body.classList.remove('preparing');
+        buttonLabel.textContent = 'Download';
     }
 }
 
 function downloadVideo(quality) {
-    closeQualityModal();
-    const id = videoId(urlInput.value.trim());
+    qualityModal.close();
+    const source = urlInput.value.trim();
+    const id = videoId(source);
     if (!id || !['480p', '720p', '1080p', 'mp3'].includes(quality)) return;
-    const url = 'https://www.youtube.com/watch?v=' + id;
+    const url = watchUrl(id);
     const fallback = primary === providers.ytdlp ? null : () => providers.ytdlp(url, quality, report);
-    return run(() => primary(url, quality, report), fallback);
+    return run(() => primary(url, quality, report), fallback, {url: sourceUrl(source), quality});
 }
 
-qualityModal.addEventListener('click', (event) => {
-    if (event.target === qualityModal) closeQualityModal();
-});
-qualityModal.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeQualityModal();
-    if (event.key !== 'Tab') return;
-    const buttons = qualityModal.querySelectorAll('button');
-    const first = buttons[0];
-    const last = buttons[buttons.length - 1];
-    if (event.shiftKey && event.target === first) {
-        event.preventDefault();
-        last.focus();
-    } else if (!event.shiftKey && event.target === last) {
-        event.preventDefault();
-        first.focus();
-    }
-});
+updatePreview();

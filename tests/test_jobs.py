@@ -64,7 +64,9 @@ class JobTests(unittest.TestCase):
             self.assertEqual(self.client.get("/").status_code, 200)
         finally:
             finish.set()
-        self.assertEqual(self.wait(key).json["state"], "ready")
+        result = self.wait(key).json
+        self.assertEqual(result["state"], "ready")
+        self.assertEqual(result["sizeBytes"], 4)
         self.assertEqual(self.client.post("/jobs/file", data={"token": "wrong"}).status_code, 410)
         with self.client.post("/jobs/file", data=key) as response:
             self.assertTrue(response.cache_control.no_store)

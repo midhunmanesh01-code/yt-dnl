@@ -1,4 +1,4 @@
-# 🎥 StreamVault
+# StreamVault V1.1
 
 <div align="center">
 
@@ -9,7 +9,7 @@
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
 ![Render](https://img.shields.io/badge/Hosted%20on-Render-46E3B7?style=for-the-badge)
 
-*A modern web-based YouTube video downloader built using Flask, WebDownloader and yt-dlp.*
+*A browser-based YouTube downloader built with Flask, WebDownloader and yt-dlp.*
 
 </div>
 
@@ -18,6 +18,20 @@
 ## 📖 Overview
 
 Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission to save.
+
+### Using V1.1
+
+1. Paste a single YouTube watch, youtu.be or Shorts link. The **Paste** button reads the clipboard only when clicked. Manual entry works without clipboard access.
+2. Check the title and thumbnail. Select **Download** to open the format picker. A preview is optional and you can choose a format while it loads.
+3. Choose the quality to start conversion. Keep the tab open and confirm delivery in your browser's download manager.
+
+**Previews and sizes.** After a valid link settles for 450 ms, the browser requests [WebDownloader metadata](https://save.brianrianrehan.com/docs) via `POST /api/v1/info`. The provider sees the canonical link and your IP address before conversion. YouTube serves thumbnails directly. Changing videos cancels pending previews. A preview error or rate limit leaves normal downloads available. The yt-dlp-only rollback mode skips provider previews.
+
+The picker labels estimates separately. For MP4 it uses matching combined tracks or adds compatible M4A audio to video-only tracks. Multiple choices give a range. Provider selection, remuxing and availability can change the result. MP3 requires MP3-specific size data, which is usually absent. Source audio size alone cannot predict a transcode. No probe downloads or additional conversions run. Actual sizes come from completed provider byte counts or the prepared backup file, in decimal units.
+
+**History and privacy.** The latest 50 browser handoffs stay in `localStorage` under `streamvault.history.v1`. Each entry contains only the title and thumbnail when available, original YouTube link stripped of tracking and unrelated parameters, requested quality and format, initiation time and actual size when known. Signed URLs, tokens, credentials and files stay out of history. A handoff cannot confirm that a file finished saving. Anyone sharing this browser profile can see the history. Loading history thumbnails may contact YouTube.
+
+Use **Redownload** for a fresh conversion, the trash icon to remove one entry or **Clear all** to remove the list. Saved files are unaffected. If storage is blocked, changes last only in the current tab. Invalid entries are discarded on read.
 
 ### Provider flow
 
@@ -43,7 +57,7 @@ Open [StreamVault locally](http://127.0.0.1:5000).
 
 ### Render deployments
 
-Use the existing [streamvault-staging](https://streamvault-staging.onrender.com/) service on `feature/user-authentication`. The reference blueprint disables automatic deploys. [Production](https://streamvault-e2b4.onrender.com/) follows `main`. Validate staging before merging and check the running production build before testing it.
+The V1.1 branch is `feature/v1.1-enhancements`. Use the existing [streamvault-staging](https://streamvault-staging.onrender.com/) service for staging validation and verify the selected branch and commit first. The reference blueprint disables automatic deploys. [Production](https://streamvault-e2b4.onrender.com/) follows `main`. Validate staging before merging and check the running production build before testing it.
 
 The configuration uses Python 3.13.13 from `.python-version`, health check `/` and these commands from the repo root. Never configure a profile, credentials or cookie file on Render.
 
@@ -82,7 +96,12 @@ python -m tests.live_public
 
 The first command runs offline tests with generated clips, a loopback server and cookie-free public transfers. FFmpeg and ffprobe are needed for the transfer tests. The second is opt-in and downloads the [Blender Foundation's open movie trailer](https://durian.blender.org/about/) from YouTube at all four settings, then checks the streams with ffprobe and removes test files. It stops on the first failure.
 
-Install Playwright in the test environment with `python -m pip install playwright` and use installed Chrome. Run `python -m tests.ui_smoke` for simulated provider, recovery and fallback checks. For authorized live tests run `python -m tests.live_provider` locally or `python -m tests.live_provider --staging` against the existing deployment. These download Blender’s Big Buck Bunny four times, check automatic browser delivery, stream dimensions, duration, full decode, throughput and application request paths. Use `--formats mp3` for a single case. Use `--production` only for authorized post-deployment checks. Mobile-sized tests use Chrome touch emulation.
+Install Playwright in the test environment with `python -m pip install playwright` and use installed Chrome.
+
+- `python -m tests.ui_smoke` checks all four formats, browser delivery, recovery and fallback with simulated providers.
+- `python -m tests.ui_enhancements` checks preview races, input validation, estimates, history, storage failures, redownloads and request destinations offline.
+- `python -m tests.live_preview` checks one real Blender preview without conversion. It saves responsive Chrome screenshots in the ignored `screenshots/` directory. The history layout uses a sample entry.
+- For authorized live tests run `python -m tests.live_provider` locally or `python -m tests.live_provider --staging` against the existing deployment. These download Blender’s Big Buck Bunny four times, check automatic browser delivery, stream dimensions, duration, full decode, throughput and application request paths. Use `--formats mp3` for a single case. Use `--production` only for authorized post-deployment checks. Mobile-sized tests use Chrome touch emulation.
 
 ---
 
@@ -95,14 +114,10 @@ Install Playwright in the test environment with `python -m pip install playwrigh
 
 ---
 
-## 🔮 Future Improvements
+## Deferred features
 
-- Thumbnail preview
-- Video title preview
-- File size estimation
-- Playlist support
-- Search functionality
-- Download history
+- **Integrated YouTube search.** The documented [search.list method](https://developers.google.com/youtube/v3/docs/search/list) is subject to [YouTube API developer policies, section III.E.1](https://developers.google.com/youtube/terms/developer-policies). Download clients require prior written approval from YouTube. No suitable authorized free search API was identified for this workflow. V1.1 uses direct links and requires no search key.
+- **Playlists.** Only the selected video is processed.
 
 ---
 
