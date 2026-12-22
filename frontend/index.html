@@ -6,7 +6,7 @@
   <title>StreamVault · YouTube downloader</title>
   <meta name="description" content="Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission to save.">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=9">
-  <link rel="stylesheet" href="/static/styles.css?v=10">
+  <link rel="stylesheet" href="/static/styles.css?v=12">
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -29,6 +29,26 @@
       <path id="i-github" fill="currentColor" stroke="none" d="M12 1.4a10.8 10.8 0 0 0-3.4 21c.54.1.74-.24.74-.52v-2.04c-3 .65-3.64-1.27-3.64-1.27-.49-1.25-1.2-1.58-1.2-1.58-.98-.67.08-.66.08-.66 1.08.08 1.65 1.12 1.65 1.12.97 1.65 2.53 1.17 3.15.9.1-.69.38-1.17.69-1.44-2.4-.27-4.92-1.2-4.92-5.34 0-1.18.42-2.15 1.11-2.91-.11-.27-.48-1.38.11-2.87 0 0 .9-.29 2.97 1.11a10.33 10.33 0 0 1 5.4 0c2.06-1.4 2.97-1.11 2.97-1.11.59 1.49.22 2.6.11 2.87.69.76 1.11 1.73 1.11 2.91 0 4.15-2.53 5.07-4.94 5.34.39.34.74 1 .74 2.01v2.96c0 .29.2.63.75.52A10.8 10.8 0 0 0 12 1.4Z"/>
     </defs>
   </svg>
+  <div class="splash" aria-hidden="true">
+    <svg class="splash-view" viewBox="0 0 660 184">
+      <defs>
+        <linearGradient id="dawn" x2="0" y2="1">
+          <stop stop-color="var(--zenith)"/><stop offset=".68" stop-color="var(--horizon)"/>
+        </linearGradient>
+        <linearGradient id="lake" x2="0" y2="1">
+          <stop stop-color="var(--horizon)"/><stop offset="1" stop-color="var(--lake)"/>
+        </linearGradient>
+      </defs>
+      <use href="#skyline"/>
+      <circle class="rising" cx="498" cy="79" r="46" fill="var(--disc)"/>
+      <use href="#valley"/>
+    </svg>
+    <div class="splash-brand">
+      <img src="/static/favicon.svg?v=9" alt="" width="76" height="76">
+      <div>StreamVault</div>
+      <div class="playback"><span></span></div>
+    </div>
+  </div>
   <header>
     <div class="topbar">
       <a class="brand" href="#tool">
@@ -74,18 +94,21 @@
     </g>
     <path id="bird" d="M0 0q5 0 8 4 3-5 10-6-7 2-10 8-3-4-8-6"/>
   </defs>
-  <path fill="url(#sky)" d="M0 0h660v184H0z"/>
+  <g id="skyline">
+  <path fill="var(--sky-paint, url(#sky))" d="M0 0h660v184H0z"/>
   <g class="stars" fill="#fff">
     <circle cx="336" cy="16" r=".8"/><circle cx="388" cy="48" r="1.2"/><circle cx="300" cy="34" r="1"/>
     <circle cx="458" cy="26" r=".85"/><circle cx="539" cy="14" r=".75"/><circle cx="595" cy="32" r="1.3"/>
     <circle cx="568" cy="49" r=".85"/><circle cx="617" cy="21" r=".8"/><circle cx="408" cy="18" r=".7"/>
   </g>
+  </g>
   <circle cx="498" cy="79" r="46" fill="url(#sun)"/>
+  <g id="valley">
   <path fill="var(--mist)" opacity=".56" d="m170 45 96-4 61 3 29 2H170M420 63l26-1 12-2 38 2 26 2Zm91-26 52-3 23 1 23-2 50 4Zm-5 44 38-3 13 1 16-1 58 4H506"/>
   <path fill="var(--far)" d="M0 83l152-28 65 14 23-6 26 5 25-3 23 11 8-1 15 7 26 6 28-8 13 2 37-12 34 15 7-1 36 13 27-14 12-3 33-20 19 2 31-17 20-3v90H0Z"/>
   <path fill="var(--mid)" d="M0 67l161-24 39 5 18-4 22 8 8-2 21 2 38 18 11 2 27 15 12-2 32 10 27 3 14 5 37 3 18-6 16 2 24-9 22-3 16-9 18-2 19-8 28-5 23-13 9-1v79H0Z"/>
   <path fill="var(--ridge)" d="M0 88l198-20 22 6 14-2 19 6 12-1 12 6 20 2 21 9 25 3 32 10 28 2 23 4 25 4 39 1 33-10 23-3 31-13 25-4 23-9 15-4 20-9v67H0Z"/>
-  <path fill="url(#water)" d="M0 119h660v65H0Z"/>
+  <path fill="var(--lake-paint, url(#water))" d="M0 119h660v65H0Z"/>
   <path fill="var(--shine)" opacity=".86" d="M486 120h24l-15 1 24 2-49 1 29 1 6 1-32 1 52 1-34 2 13 1-20 2 34 1-53 2 48 1-21 2 10 2-36 1 56 1-34 2 23 2-49 2 56 1-24 2 12 1-46 2 66 2-35 2 28 2-58 2 82 2-67 2 39 2-61 3 71 3-44 3 38 2-51 3h-31l28-3-29-6 34-4-48-4 40-4-30-3 26-1-11-3 24-3-28-3 18-2-30-4 33-2-10-3 7-2-19-2 14-4-6-3 16-3-4-2Z"/>
   <path fill="var(--shore)" d="M0 81l211-11 23 6 22 3 40 15 47 11 30 11 42 3 26 4-50 3H0Zm660 2-34 6-15 7-15 4-12 8-47 12-25 4 104 2 44-6Z"/>
   <path fill="var(--trees)" d="M0 82l219-4 20 11 29 4 20 7 17 3 19 8 13 1 19 11 40 5 22 4-46 3-111 2H0Zm660 7-20 12-32 6-32 14-26 6-17 2 127 3Z"/>
@@ -120,6 +143,7 @@
     <use href="#bird" transform="translate(390 54) rotate(-9) scale(.8)"/>
     <use href="#bird" transform="translate(408 37) rotate(14) scale(.62)"/>
     <use href="#bird" transform="translate(425 47) rotate(-4) scale(.48)"/>
+  </g>
   </g>
   <path fill="url(#haze)" d="M0 0h660v184H0Z"/>
 </svg>
@@ -194,7 +218,7 @@
         <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-lock"/></svg>Download privacy<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chevron"/></svg></summary>
         <p>
 
-          <span id="wake-privacy">Entering a valid link wakes the backup server without sending it the link.</span>
+          <span id="wake-privacy">Opening this page contacts the backup server once. It sees your IP address and site origin, but receives no video link during startup.</span>
           <span id="direct-privacy">A third-party service receives your video link and IP address for previews and your format choice for conversion.
           YouTube serves thumbnails. If you choose the backup server, StreamVault processes your file and deletes it after transfer or expiry.</span>
           <span id="backup-privacy" hidden>StreamVault processes the video URL and format you select and deletes the temporary file after transfer or expiry.</span>
@@ -271,7 +295,7 @@
 
   <script src="/static/history.js?v=9"></script>
 
-  <script src="/static/script.js?v=11"></script>
+  <script src="/static/script.js?v=12"></script>
 
 </body>
 </html>

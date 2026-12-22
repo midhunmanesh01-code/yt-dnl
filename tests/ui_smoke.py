@@ -20,6 +20,7 @@ def fixture(identifier, quality, folder, *, progress):
 
 def check(browser, width, height, origin):
     page = browser.new_page(viewport={"width": width, "height": height})
+    page.emulate_media(reduced_motion="reduce")
     page.set_default_timeout(10000)
     # Accelerate polling and exercise AbortController without a 30-second delay.
     page.add_init_script("""const delay = window.setTimeout;

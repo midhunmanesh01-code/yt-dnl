@@ -5,6 +5,8 @@ const submitButton = document.getElementById('submit-button');
 const recovery = document.getElementById('recovery');
 const progress = document.getElementById('conversion-progress');
 const primary = providers[downloadForm.dataset.provider];
+providers.wake();
+document.querySelector('.splash').classList.toggle('night', matchMedia('(prefers-color-scheme: dark)').matches);
 document.getElementById('wake-privacy').hidden = !downloadForm.dataset.backend;
 document.getElementById('direct-privacy').hidden = primary !== providers.direct;
 document.getElementById('backup-privacy').hidden = primary !== providers.ytdlp;
@@ -54,7 +56,6 @@ function updatePreview(entry = null) {
     showCover(cover, null);
     for (const label of qualityModal.querySelectorAll('small')) label.textContent = '';
     if (!id || primary !== providers.direct) return;
-    providers.wake();
     preview.hidden = false;
     sourceLink.href = watchUrl(id);
     sizeNote.textContent = 'Size estimates unavailable.';

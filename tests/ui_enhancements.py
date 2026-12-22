@@ -28,6 +28,7 @@ FORMATS = [
 def check(browser, origin):
     context = browser.new_context(viewport={"width": 390, "height": 844})
     page = context.new_page()
+    page.emulate_media(reduced_motion="reduce")
     errors, previews, conversions, app_paths, delayed = [], [], [], [], []
     page.set_default_timeout(5000)
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -79,6 +80,7 @@ def check(browser, origin):
 
     context.route("**/*", respond)
     page.goto(origin)
+    assert not page.locator(".splash").is_visible()
     field = page.locator("#url-input")
     submit = page.locator("#submit-button")
     rows = page.locator("#entries li")

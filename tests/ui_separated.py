@@ -53,8 +53,11 @@ def check(browser, site, backend, awake, traffic, live):
     page.route(PROVIDER + "/**", provider)
     page.route("https://i.ytimg.com/**", lambda route: route.abort())
     page.goto(site)
+    expect(page.locator(".splash")).to_be_visible()
+    expect(page.locator(".splash")).to_be_hidden(timeout=5500)
+    assert [(method, path) for method, path, *_ in traffic] == [("GET", "/healthz")]
     page.fill("#url-input", "bad")
-    assert not traffic
+    assert len(traffic) == 1
     page.fill("#url-input", "https://youtu.be/" + identifier)
     expect(page.locator("#video-title")).to_have_text("Open movie")
     helper = page.locator("#helper-text")

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from backend import app
 
-SITE = "https://streamvault-two.vercel.app"
+SITE = "https://streamvaultapp.vercel.app"
 HEADERS = {"Origin": SITE, "Sec-Fetch-Site": "cross-site"}
 
 

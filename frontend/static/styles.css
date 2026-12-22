@@ -37,7 +37,7 @@
   color: var(--ink);
   background: var(--ground);
 }
-:root.dark {
+:root.dark, .splash.night {
   color-scheme: dark;
   --ground: #0e1017;
   --surface: #1c202c;
@@ -503,3 +503,95 @@ dialog form { display: flex; gap: 10px; justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The title sequence finishes independently of the backup connection. */
+.splash { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .splash {
+    display: grid;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    overflow: hidden;
+    color: var(--ink);
+    background: linear-gradient(#fffaf4, #ffe8d5 49%, var(--zenith) 80%);
+    animation: curtain 4s both;
+    visibility: hidden;
+  }
+  .splash.night { background: linear-gradient(#10172f, #202953 64%, #8276bd); }
+  .splash-view {
+    --sky-paint: url(#dawn);
+    --lake-paint: url(#lake);
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: max(100%, min(132svh, 213vw));
+    height: auto;
+    mask-image: linear-gradient(transparent, black 32%);
+    transform-origin: 75% 70%;
+    animation: approach 4s ease-out both;
+  }
+  .rising { animation: sunrise 3.6s var(--ease) both; }
+  .splash-brand {
+    position: absolute;
+    left: 50%;
+    top: clamp(110px, min(37%, 85% - 22vw), 43%);
+    transform: translate(-50%, -50%);
+    text-align: center;
+    font: 720 clamp(34px, 5.4vw, 52px)/1.15 "Segoe UI Variable Display", system-ui, sans-serif;
+    letter-spacing: -.055em;
+  }
+  .splash-brand img {
+    display: block;
+    width: clamp(58px, 9svh, 80px);
+    height: auto;
+    margin: 0 auto 14px;
+    filter: drop-shadow(0 8px 10px #9d122a24);
+    animation: play-in .85s cubic-bezier(.23,1.45,.45,1) both;
+  }
+  .splash-brand div:first-of-type { animation: title-in .75s .22s var(--ease) both; }
+  .playback {
+    margin: 30px auto 0;
+    width: 78%;
+    height: 4px;
+    border-radius: 5px;
+    background: #5c342c24;
+    animation: title-in .5s .48s var(--ease) both;
+  }
+  .night .playback { background: #ffffff36; }
+  .playback span {
+    display: block;
+    position: relative;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    animation: scrub 2.9s .62s cubic-bezier(.38,.18,.44,1) both;
+  }
+  .playback span::after {
+    content: "";
+    position: absolute;
+    right: -5px;
+    top: -3px;
+    width: 10px;
+    height: 10px;
+    background: inherit;
+    border-radius: 50%;
+  }
+  .splash ~ header, .splash ~ main { animation: uncover 3.5s step-end; }
+}
+@media (min-aspect-ratio: 19/10) {
+  .splash-brand { top: 28%; font-size: min(8svh, 40px); }
+  .splash-brand img { width: min(13svh, 60px); margin-bottom: 6px; }
+  .playback { margin-top: 15px; }
+  .splash-view { bottom: min(0px, 42svh - 21vw); }
+}
+@keyframes uncover { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes curtain {
+  0%, 88% { opacity: 1; visibility: visible; }
+  100% { opacity: 0; visibility: hidden; }
+}
+@keyframes approach { from { transform: scale(1.085); } to { transform: scale(1); } }
+@keyframes sunrise { from { transform: translateY(64px); } to { transform: translateY(0); } }
+@keyframes play-in { from { opacity: 0; transform: translateY(12px) scale(.65); } }
+@keyframes title-in { from { opacity: 0; transform: translateY(9px); } }
+@keyframes scrub { from { width: 0; } to { width: 100%; } }
