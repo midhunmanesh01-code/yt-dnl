@@ -22,7 +22,7 @@ def capture(page, name, width, height):
 
 
 def compare_themes(page, state):
-    for theme in ("light", "dark"):
+    for theme in ("dark", "light"):
         page.mouse.move(0, 0)
         for device, width, height in (("desktop", 1440, 900), ("tablet", 768, 1024), ("mobile", 390, 844)):
             capture(page, f"{state}-{theme}-{device}", width, height)

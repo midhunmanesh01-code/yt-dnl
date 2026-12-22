@@ -81,6 +81,12 @@ def check(browser, origin):
     context.route("**/*", respond)
     page.goto(origin)
     assert not page.locator(".splash").is_visible()
+    theme = page.locator("#theme")
+    for step, dark in enumerate((True, False, True)):
+        if step:
+            theme.click()
+        assert page.evaluate("document.documentElement.classList.contains('dark')") == dark
+        assert theme.get_attribute("aria-pressed") == str(dark).lower()
     field = page.locator("#url-input")
     submit = page.locator("#submit-button")
     rows = page.locator("#entries li")

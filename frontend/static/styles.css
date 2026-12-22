@@ -1,4 +1,4 @@
-:root {
+:root, :where(.splash) {
   color-scheme: light;
   --ground: #f2f4f8;
   --surface: #fff;
@@ -188,7 +188,7 @@ header { border-bottom: 1px solid var(--line); background: var(--surface); }
   pointer-events: none;
 }
 .stars { display: none; }
-.dark .stars { display: block; }
+.dark .landscape .stars { display: block; }
 .intro-copy { width: 100%; }
 h1 { font-size: clamp(25px, 4vw, 36px); letter-spacing: -.037em; }
 .intro p { color: var(--secondary); margin-top: 8px; font-size: 16px; letter-spacing: -.012em; }
