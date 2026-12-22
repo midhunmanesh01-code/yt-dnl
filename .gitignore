@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 downloads/
 /screenshots/
+/dist/
 .env
 .env.*
 *cookie*
@@ -17,3 +18,4 @@ downloads/
 *.info.json
 *.bundle
 StreamVault-companion*.zip
+.vercel

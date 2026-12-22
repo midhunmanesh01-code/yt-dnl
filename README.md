@@ -35,12 +35,27 @@ Use **Redownload** for a fresh conversion, the trash icon to remove one entry or
 
 ### Provider flow
 
-The browser sends a canonical YouTube link and format directly to the [WebDownloader public API](https://save.brianrianrehan.com/docs). WebDownloader sees the visitor’s network address, processes the media, and retains it under its own settings. No account key or browser session is requested. StreamVault only serves the page and assets on this path.
+The browser sends a canonical YouTube link and format directly to the [WebDownloader public API](https://save.brianrianrehan.com/docs). WebDownloader sees the visitor’s network address, processes the media, and retains it under its own settings. No account key or browser session is requested. Primary media goes straight to the browser. Vercel serves static assets and Render receives at most one anonymous wake request per static page.
 
-- The download manager can show the provider hostname because the browser receives the signed attachment directly. The adapter in `backend/static/providers.js` starts a single job, polls status every three seconds and shows only reported progress. The page stops waiting after 15 minutes. Keep the tab open.
+- The download manager can show the provider hostname because the browser receives the signed attachment directly. The adapter in `frontend/static/providers.js` starts a single job, polls status every three seconds and shows only reported progress. The page stops waiting after 15 minutes. Keep the tab open.
 - A completed job provides a signed URL. The browser downloads directly from WebDownloader. If the browser blocks initiation or the link expires, **Get a fresh download link** requests an updated URL for that job. Once the provider removes the file, start a new conversion.
 - On an outage the user can choose the StreamVault backup server. Rate limits and access denials stop the request. Never publish a signed URL or token.
-- For rollback, set `STREAMVAULT_PROVIDER=ytdlp` and restart. Unset it to restore the provider.
+- To switch the Render-hosted page to yt-dlp only, set `STREAMVAULT_PROVIDER=ytdlp` and restart. Unset it to restore the provider.
+
+### V2.2 Phase 1 deployment
+
+Run `node build-frontend.mjs` from the repository root. Serve `dist/` with a static HTTP server, for example `python -m http.server 8080 --directory dist --bind 127.0.0.1`. This build copies seven files and installs nothing. Flask serves the same `frontend/index.html` and assets directly from the repository with same-origin backup routes, so rollback requires no Node build.
+
+On the first valid URL the static page sends one anonymous `GET /healthz` to Render. It sends no video link, cookies or referrer. Render can see the browser’s IP and origin. Only the explicit backup waits for that request. The backup uses JSON for job creation and status, then a native form POST for the single-use file claim. The static page uses `strict-origin` so the browser can identify the form origin without sharing a page path. Preview and provider requests still suppress referrers.
+
+Release steps after approval
+
+1. Keep the existing Render service at the repository root. Deploy the approved backend revision with `STREAMVAULT_FRONTEND_ORIGIN=https://streamvault-two.vercel.app` and verify `GET /healthz` returns 204. Leave the value unset to disable cross-origin access. Use one exact origin without a trailing slash. Preview URLs and sibling projects are excluded.
+2. Use the Vercel Hobby project `streamvault` with Node 24 and the repository root. No Vercel secrets, functions or environment variables are needed. From a fresh checkout run `vercel link --project streamvault`, `vercel pull --yes --environment=production` and `vercel build --prod`. Confirm `.vercel/output/static/` contains just the HTML and six assets. Publish that build with `vercel deploy --prebuilt --prod` only for the approved release.
+3. Verify direct and backup downloads from the assigned HTTPS domain. If the backend moves, update the public `data-backend` origin in `frontend/index.html` and the connect and form destinations in `vercel.json` together. Never put secrets in the frontend.
+4. For rollback, use the [existing Render page](https://streamvault-e2b4.onrender.com/). History and theme preferences are scoped to each browser origin. No data is copied between sites.
+
+Run `python -m tests.ui_separated` with Node, Playwright and Chrome for two-site testing with delayed startup. It serves the build with the configured headers and uses a temporary loopback backend. For opt-in open-film checks, use `python -m tests.live_preview --static`, `python -m tests.live_provider --static` and `python -m tests.ui_separated --live-backup`. The first two block Render. The third downloads the Sintel trailer through local Flask.
 
 ## 🚀 Run the web app
 

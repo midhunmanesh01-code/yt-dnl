@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 from backend import app
+from tests.static_site import RENDER
 
 PROVIDER = "https://save.brianrianrehan.com"
 KEY = "streamvault.history.v1"
@@ -38,6 +39,8 @@ def check(browser, origin):
         if request.url.startswith(origin):
             app_paths.append(urlsplit(request.url).path)
             return route.continue_()
+        if request.url == RENDER + "/healthz" and request.method == "GET":
+            return route.abort()
         headers = {"Access-Control-Allow-Origin": "*"}
         if request.method == "OPTIONS":
             return route.fulfill(status=204, headers={**headers, "Access-Control-Allow-Methods": "POST",

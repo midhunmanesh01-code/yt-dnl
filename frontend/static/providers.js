@@ -2,10 +2,30 @@
 // Job IDs, claim tokens and signed links stay in this tab's memory.
 const providers = (() => {
     const origin = 'https://save.brianrianrehan.com';
+    const backend = document.querySelector('.download-form').dataset.backend || '';
     const api = origin + '/api/v1/download';
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     let retryAt = 0;
     let infoRetryAt = 0;
+    let wakeRequest;
+    let waking = false;
+
+    // One anonymous probe per static page. Only an explicit backup waits for it.
+    function wake() {
+        if (!backend || wakeRequest) return;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 90000);
+        waking = true;
+        wakeRequest = fetch(backend + '/healthz', {
+            cache: 'no-store', credentials: 'omit', redirect: 'error',
+            referrerPolicy: 'no-referrer', signal: controller.signal
+        }).catch(() => {
+            // Even if the probe fails, the user can still request a job.
+        }).finally(() => {
+            clearTimeout(timeout);
+            waking = false;
+        });
+    }
 
     class ConversionError extends Error {
         constructor(message, fallback = false) {
@@ -61,9 +81,11 @@ const providers = (() => {
 
     async function request(path, body, external = true, previewController = null) {
         const controller = previewController || new AbortController();
-        const timer = setTimeout(() => controller.abort(), previewController ? 18000 : 30000);
+        const startingBackup = !external && backend && path === '/jobs';
+        const timeout = previewController ? 18000 : startingBackup ? 90000 : 30000;
+        const timer = setTimeout(() => controller.abort(), timeout);
         try {
-            const response = await fetch(path, {
+            const response = await fetch(external ? path : backend + path, {
                 method: body ? 'POST' : 'GET',
                 headers: body ? {'Content-Type': 'application/json'} : {},
                 body: body ? JSON.stringify(body) : undefined,
@@ -158,6 +180,12 @@ const providers = (() => {
     }
 
     async function ytdlp(url, quality, report) {
+        wake();
+        if (waking) {
+            report('Waking up the backup server');
+            await wakeRequest;
+        }
+        if (backend) report('Connecting to the backup server');
         const {token} = await request('/jobs', {url, quality}, false);
         const deadline = Date.now() + 16 * 60 * 1000;
         while (Date.now() < deadline) {
@@ -167,7 +195,7 @@ const providers = (() => {
                 return {sizeBytes: job.sizeBytes, save() {
                     const form = document.createElement('form');
                     form.method = 'POST';
-                    form.action = '/jobs/file';
+                    form.action = backend + '/jobs/file';
                     const claim = document.createElement('input');
                     claim.type = 'hidden';
                     claim.name = 'token';
@@ -183,5 +211,5 @@ const providers = (() => {
         throw new ConversionError('StreamVault timed out. Try a shorter video later.');
     }
 
-    return {direct, ytdlp, info, ConversionError};
+    return {direct, ytdlp, info, wake, ConversionError};
 })();

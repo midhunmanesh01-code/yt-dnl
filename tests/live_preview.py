@@ -1,4 +1,6 @@
 """Check one real open movie preview and capture UI states without a conversion."""
+import argparse
+from contextlib import contextmanager
 import logging
 from pathlib import Path
 import threading
@@ -8,6 +10,7 @@ from werkzeug.serving import make_server
 
 from backend import app
 from tests.live_provider import VIDEO
+from tests.static_site import block_render, static_site
 
 SCREENS = Path("screenshots/refinement")
 
@@ -26,17 +29,31 @@ def compare_themes(page, state):
         page.locator("#theme").click()
 
 
-if __name__ == "__main__":
-    logging.getLogger("werkzeug").setLevel(logging.ERROR)
-    with make_server("127.0.0.1", 0, app.app) as server, sync_playwright() as playwright:
+@contextmanager
+def rollback_site():
+    with make_server("127.0.0.1", 0, app.app) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/"
+        finally:
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--static", action="store_true")
+    args = parser.parse_args()
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    with (static_site() if args.static else rollback_site()) as origin, sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome")
         try:
             page = browser.new_page()
             page.emulate_media(reduced_motion="reduce")
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
-            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            if args.static:
+                block_render(page)
+            page.goto(origin)
             compare_themes(page, "empty")
             capture(page, "compact", 320, 568)
             page.locator("#url-input").fill(VIDEO)
@@ -78,4 +95,3 @@ if __name__ == "__main__":
             assert not errors, errors
         finally:
             browser.close()
-            server.shutdown()

@@ -1,5 +1,6 @@
 import math
 import os
+import re
 from time import monotonic
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,7 +15,10 @@ else:
     from jobs import Downloads
     from media import QUALITIES, DownloadError, download as fetch_media, video_id
 
-app = Flask(__name__)
+FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
+app = Flask(__name__, static_folder=str(FRONTEND / "static"), static_url_path="/static")
+CORS_METHODS = {"/healthz": "GET", "/jobs": "POST", "/jobs/status": "POST"}
+FILE_PATH = "/jobs/file"
 app.config["MAX_CONTENT_LENGTH"] = 4096
 DOWNLOAD_FOLDER = Path("downloads").resolve()
 DOWNLOAD_FOLDER.mkdir(exist_ok=True)
@@ -44,8 +48,60 @@ def youtube_download(*args, **kwargs):
         raise
 
 
+def approved_origin():
+    origin = os.getenv("STREAMVAULT_FRONTEND_ORIGIN", "")
+    # One serialized HTTPS origin. Permit loopback HTTP for local browser tests.
+    if re.fullmatch(r"(?:https://[a-z0-9.-]+|http://(?:localhost|127\.0\.0\.1))(?::[0-9]{1,5})?", origin):
+        return origin
+    return None
+
+
+@app.before_request
+def check_frontend():
+    path = request.path
+    if path not in CORS_METHODS and path != FILE_PATH:
+        return
+    origin = request.headers.get("Origin")
+    approved = bool(origin and origin == approved_origin())
+    site = request.headers.get("Sec-Fetch-Site")
+    if request.method == "OPTIONS":
+        method = CORS_METHODS.get(path)
+        fields = request.headers.get("Access-Control-Request-Headers", "")
+        requested = {key.strip().lower() for key in fields.split(",") if key.strip()}
+        if (not approved or not method or request.args
+                or request.headers.get("Access-Control-Request-Method") != method
+                or requested - ({"content-type"} if method == "POST" else set())):
+            return "", 403
+        headers = {"Access-Control-Allow-Methods": method, "Access-Control-Max-Age": "600"}
+        if requested:
+            headers["Access-Control-Allow-Headers"] = "Content-Type"
+        return "", 204, headers
+
+    # A native form bypasses preflight. Check it before parsing or claiming a token.
+    if approved:
+        if path == FILE_PATH and request.headers.get("Sec-Fetch-Mode", "navigate") != "navigate":
+            return "", 403
+        return
+    if site in ("same-site", "cross-site"):
+        return "", 403 if origin else 400
+    # The rollback page uses no-referrer, which can suppress a POST's Origin.
+    if origin is not None and origin != request.host_url.rstrip("/"):
+        if site != "same-origin" or origin not in ("null", "https://" + request.host):
+            return "", 403
+
+
 @app.after_request
 def response_headers(response):
+    if request.path in CORS_METHODS or request.path == FILE_PATH:
+        response.vary.add("Origin")
+        response.cache_control.no_store = True
+        if request.method == "OPTIONS":
+            response.vary.update(["Access-Control-Request-Method", "Access-Control-Request-Headers"])
+        origin = approved_origin()
+        if (request.path in CORS_METHODS and origin and request.headers.get("Origin") == origin
+                and (request.method == CORS_METHODS[request.path]
+                     or request.method == "OPTIONS" and response.status_code == 204)):
+            response.headers["Access-Control-Allow-Origin"] = origin
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     if response.mimetype == "text/html":
@@ -64,8 +120,17 @@ def response_headers(response):
 
 @app.route("/")
 def home():
-    provider = "ytdlp" if os.getenv("STREAMVAULT_PROVIDER") == "ytdlp" else "direct"
-    return render_template("index.html", provider=provider), 200, {"Cache-Control": "no-cache"}
+    # Serve the same document with same-origin backup routes on Render.
+    page = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    page = re.sub(r' data-backend="[^"]*"', "", page, count=1)
+    if os.getenv("STREAMVAULT_PROVIDER") == "ytdlp":
+        page = page.replace('data-provider="direct"', 'data-provider="ytdlp"', 1)
+    return page, 200, {"Cache-Control": "no-cache"}
+
+
+@app.get("/healthz")
+def health():
+    return "", 204
 
 
 def attachment(path, name, folder):
@@ -84,7 +149,7 @@ def attachment(path, name, folder):
 def background_download():
     headers = {"Cache-Control": "no-store"}
     try:
-        if request.args or request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+        if request.args:
             raise DownloadError("Invalid request.", 400)
         if request.path == "/jobs/file":
             if (request.mimetype != "application/x-www-form-urlencoded"

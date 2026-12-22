@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright, TimeoutError as BrowserTimeout
 from werkzeug.serving import make_server
 
 from backend import app
+from tests.static_site import RENDER, block_render, static_site
 
 STAGING = "https://streamvault-staging.onrender.com/"
 PRODUCTION = "https://streamvault-e2b4.onrender.com/"
@@ -42,6 +43,7 @@ def verify(browser, origin, quality, mobile):
     page = browser.new_page(accept_downloads=True, is_mobile=mobile, has_touch=mobile,
                             viewport={"width": 390, "height": 844} if mobile else {"width": 1440, "height": 900})
     origin_host = urlsplit(origin).hostname
+    render_requests = block_render(page) if origin_host == "localhost" else None
     served, observed, errors = [], [], []
     sizes = []
     started = []
@@ -101,6 +103,8 @@ def verify(browser, origin, quality, mobile):
         assert started and (not sizes or sizes[-1] == size), (sizes, size)
         assert len(observed) == 1 and observed[0]["url"] == VIDEO
         assert all(p == "/" or p.startswith("/static/") for p in served), served
+        if render_requests is not None:
+            assert render_requests == [("GET", RENDER + "/healthz")]
         assert page.url == origin, f"Unexpected navigation to host {urlsplit(page.url).hostname}"
         assert len(page.context.pages) == 1, "Unexpected new browser tab"
         assert not errors, errors
@@ -132,9 +136,13 @@ if __name__ == "__main__":
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--staging", action="store_true")
     target.add_argument("--production", action="store_true")
+    target.add_argument("--static", action="store_true")
     parser.add_argument("--formats", nargs="+", choices=SIZES, default=list(SIZES))
     args = parser.parse_args()
-    if args.staging or args.production:
+    if args.static:
+        with static_site() as origin:
+            test_origin(origin, args.formats)
+    elif args.staging or args.production:
         test_origin(STAGING if args.staging else PRODUCTION, args.formats)
     else:
         with TemporaryDirectory() as tmp, make_server("127.0.0.1", 0, app.app) as server:

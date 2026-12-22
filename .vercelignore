@@ -1,0 +1,12 @@
+**
+!vercel.json
+!build-frontend.mjs
+!frontend/
+!frontend/static/
+!frontend/index.html
+!frontend/static/favicon.svg
+!frontend/static/styles.css
+!frontend/static/providers.js
+!frontend/static/video.js
+!frontend/static/history.js
+!frontend/static/script.js
