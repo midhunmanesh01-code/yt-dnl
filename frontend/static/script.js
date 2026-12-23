@@ -37,6 +37,12 @@ let metadata = {};
 let timer;
 let pending;
 
+// Keep only display fields and estimates in this tab. Provider payloads can
+// include expiring URLs and are never stored in the cache or localStorage.
+const previewCache = new Map();
+const previewLifetime = 5 * 60 * 1000;
+const formatButtons = [...qualityModal.querySelectorAll('[data-quality]')];
+
 function updatePreview(entry = null) {
     const id = videoId(urlInput.value.trim());
     paste.hidden = Boolean(urlInput.value);
@@ -68,12 +74,34 @@ function updatePreview(entry = null) {
         sourceLink.hidden = false;
         return;
     }
+    showCover(cover, id);
+    const cached = previewCache.get(id);
+    if (cached && cached.expires > Date.now()) {
+        renderDetails(cached);
+        preview.classList.add('ready');
+        return;
+    }
+    previewCache.delete(id);
     preview.classList.add('loading');
     preview.setAttribute('aria-busy', 'true');
     sizeNote.textContent = 'Checking sizes… You can select a format now.';
     previewTitle.textContent = 'Loading preview…';
     previewInfo.textContent = 'You can choose a format now.';
-    timer = setTimeout(() => loadPreview(id), 450);
+    timer = setTimeout(() => loadPreview(id), 160);
+}
+
+function renderDetails(details) {
+    metadata = {title: details.title, thumbnail: details.thumbnail};
+    previewTitle.textContent = previewTitle.title = details.title;
+    previewInfo.textContent = details.uploader;
+    duration.textContent = details.duration;
+    sourceLink.hidden = false;
+    for (const button of formatButtons) {
+        button.querySelector('small').textContent = details.sizes[button.dataset.quality];
+    }
+    sizeNote.textContent = Object.values(details.sizes).some(Boolean)
+        ? 'Estimates use source track sizes. Final sizes can vary.'
+        : 'Size estimates unavailable.';
 }
 
 async function loadPreview(id) {
@@ -83,23 +111,19 @@ async function loadPreview(id) {
         const data = await providers.info(watchUrl(id), controller);
         if (controller !== pending || id !== currentId || controller.signal.aborted) return;
         if (data.id !== id || !videoTitle(data.title)) throw new Error();
-        metadata = {title: videoTitle(data.title), thumbnail: thumbnailUrl(data.thumbnail, id) ||
-            'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'};
-        previewTitle.textContent = metadata.title;
-        previewTitle.title = metadata.title;
-        duration.textContent = typeof data.duration === 'string' && /^(?:\d+:){1,2}\d{2}$/.test(data.duration)
-            ? data.duration : '';
-        previewInfo.textContent = videoTitle(data.uploader);
-        sourceLink.hidden = false;
-        showCover(cover, id, metadata.thumbnail);
-        let estimated = false;
-        for (const button of qualityModal.querySelectorAll('[data-quality]')) {
-            const estimate = estimateSize(data.formats, button.dataset.quality);
-            button.querySelector('small').textContent = estimate;
-            if (estimate) estimated = true;
-        }
-        sizeNote.textContent = estimated ? 'Estimates use source track sizes. Final sizes can vary.'
-            : 'Size estimates unavailable.';
+        const details = {
+            title: videoTitle(data.title),
+            uploader: videoTitle(data.uploader),
+            duration: typeof data.duration === 'string' && /^(?:\d+:){1,2}\d{2}$/.test(data.duration)
+                ? data.duration : '',
+            thumbnail: thumbnailUrl(data.thumbnail, id) || 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg',
+            sizes: Object.fromEntries(formatButtons.map(({dataset: {quality}}) =>
+                [quality, estimateSize(data.formats, quality)])),
+            expires: Date.now() + previewLifetime
+        };
+        if (previewCache.size >= 32) previewCache.delete(previewCache.keys().next().value);
+        previewCache.set(id, details);
+        renderDetails(details);
     } catch {
         if (controller !== pending || id !== currentId) return;
         previewTitle.textContent = 'Preview unavailable';
@@ -107,6 +131,7 @@ async function loadPreview(id) {
         sizeNote.textContent = 'Size estimates unavailable.';
     } finally {
         if (controller === pending) {
+            pending = null;
             preview.classList.replace('loading', 'ready');
             preview.setAttribute('aria-busy', 'false');
         }

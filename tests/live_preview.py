@@ -75,9 +75,9 @@ if __name__ == "__main__":
             capture(page, "compact-formats", 320, 568)
             page.keyboard.press("Escape")
             # Exercise a populated layout in this disposable browser context only.
-            page.evaluate("""url => historyList.record({
-                url, ...metadata, startedAt: Date.now(), quality: '720p'
-            })""", VIDEO)
+            page.evaluate("""([url, thumbnail]) => historyList.record({
+                url, ...metadata, thumbnail, startedAt: Date.now(), quality: '720p'
+            })""", [VIDEO, primary])
             page.locator("[type=reset]").click()
             page.locator("#url-input").blur()
             page.locator("#entries img.loaded").evaluate("img => img.decode()", timeout=12000)
@@ -85,10 +85,17 @@ if __name__ == "__main__":
             capture(page, "sample-history-mobile", 390, 844)
             # A fresh document avoids reusing the successfully decoded primary.
             # Only its failure is simulated. The fallback is a real YouTube image.
-            page.route(primary, lambda route: route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"}))
+            rejected = []
+
+            def missing(route):
+                rejected.append(route.request.url)
+                route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"})
+
+            page.route(primary, missing)
             page.reload()
             fallback = page.locator("#entries img.loaded")
             fallback.evaluate("img => img.decode()", timeout=12000)
+            assert rejected == [primary]
             assert fallback.get_attribute("src") != primary
             assert "/YE7VzlLtp-4/" in fallback.get_attribute("src")
             print("Recovered with", fallback.get_attribute("src"))

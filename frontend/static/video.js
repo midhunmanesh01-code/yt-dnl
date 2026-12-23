@@ -35,38 +35,62 @@ function thumbnailUrl(value, id) {
     return match && match[1] === id ? match[0] : '';
 }
 
-// Only request public thumbnail paths for the validated video. YouTube doesn't
-// publish the largest rendition for every upload, and can return a tiny placeholder.
+// The preview is reused as the user types. Stop its previous request and timer
+// before starting a new one, even when the next URL has the same ID.
+const activeCovers = new WeakMap();
+
 function showCover(element, id, preferred, lazy = false) {
+    activeCovers.get(element)?.();
     element.querySelector('img')?.remove();
     element.classList.remove('fetching');
     if (!id || !/^[\w-]{11}$/.test(id)) return;
     const base = 'https://i.ytimg.com/vi/' + id + '/';
+    // Start with the small 16:9 image. History can reuse an already loaded URL.
     const urls = [...new Set([thumbnailUrl(preferred, id), base + 'mqdefault.jpg',
-        base + 'hqdefault.jpg'].filter(Boolean))];
-    const image = new Image();
-    image.alt = '';
-    image.crossOrigin = 'anonymous';
-    image.referrerPolicy = 'no-referrer';
-    if (lazy) image.loading = 'lazy';
-    element.append(image);
+        base + 'hqdefault.jpg', base + 'maxresdefault.jpg'].filter(Boolean))];
     element.classList.add('fetching');
     function next() {
-        if (image.parentNode !== element) return;
-        if (urls.length) {
-            image.src = urls.shift();
-        } else {
+        if (!urls.length) {
             element.classList.remove('fetching');
+            return;
+        }
+        const image = new Image();
+        image.alt = '';
+        image.crossOrigin = 'anonymous';
+        image.referrerPolicy = 'no-referrer';
+        if (lazy) image.loading = 'lazy';
+        else image.fetchPriority = 'high';
+        let timeout;
+        function stop() {
+            clearTimeout(timeout);
+            image.onload = image.onerror = null;
+            activeCovers.delete(element);
+        }
+        function cancel() {
+            stop();
+            image.removeAttribute('src');
             image.remove();
         }
+        function fallback() {
+            if (activeCovers.get(element) !== cancel) return;
+            cancel();
+            next();
+        }
+        activeCovers.set(element, cancel);
+        image.onerror = fallback;
+        image.onload = () => {
+            if (activeCovers.get(element) !== cancel) return;
+            // Unavailable renditions can return a successful 120x90 placeholder.
+            if (image.naturalWidth <= 120 || image.naturalHeight <= 90) return fallback();
+            stop();
+            element.classList.remove('fetching');
+            image.classList.add('loaded');
+        };
+        // Offscreen lazy history images may not have started loading yet.
+        if (!lazy) timeout = setTimeout(fallback, 3500);
+        element.append(image);
+        image.src = urls.shift();
     }
-    image.onerror = next;
-    image.onload = () => {
-        if (image.parentNode !== element) return;
-        if (image.naturalWidth <= 120) return next();
-        element.classList.remove('fetching');
-        image.classList.add('loaded');
-    };
     next();
 }
 

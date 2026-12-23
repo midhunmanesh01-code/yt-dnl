@@ -48,7 +48,7 @@ def check(browser, origin):
                                                         "Access-Control-Allow-Headers": "content-type"})
         assert "referer" not in request.all_headers() and "cookie" not in request.all_headers()
         if request.url.startswith("https://i.ytimg.com/"):
-            assert request.url.startswith(f"https://i.ytimg.com/vi/{SECOND}/")
+            assert request.url.startswith(tuple(f"https://i.ytimg.com/vi/{i}/" for i in (FIRST, SECOND)))
             assert "?" not in request.url
             thumbnails.append(request.url.rsplit("/", 1)[-1])
             if mode == "missing" or thumbnails[-1] == "maxresdefault.jpg":
@@ -116,6 +116,9 @@ def check(browser, origin):
     page.wait_for_timeout(650)
     assert previews == [{"url": "https://www.youtube.com/watch?v=" + FIRST}], (previews, errors)
     assert page.locator("#preview").get_attribute("aria-busy") == "true"
+    page.locator("#preview img.loaded").wait_for()
+    assert page.locator("#preview img").get_attribute("src").endswith(f"/{FIRST}/mqdefault.jpg")
+    thumbnails.clear()
     assert submit.is_enabled()
     mode = "ok"
     field.fill(URL)
@@ -127,7 +130,8 @@ def check(browser, origin):
     assert page.locator("#video-title").inner_text() == TITLE
     assert not page.locator("#video-title b").count()
     page.locator("#preview img.loaded").wait_for()
-    assert thumbnails == ["maxresdefault.jpg", "mqdefault.jpg"]
+    assert all(name == "mqdefault.jpg" for name in thumbnails)
+    assert page.locator("#preview img").get_attribute("src").endswith(f"/{SECOND}/mqdefault.jpg")
     assert page.locator("#preview").get_attribute("aria-busy") == "false"
     assert page.locator("#duration").inner_text() == "1:05"
     assert page.locator("#video-info").inner_text() == "Uploader"
@@ -191,7 +195,7 @@ def check(browser, origin):
     field.fill(URL)
     page.locator("#video-title").filter(has_text=TITLE).wait_for()
     page.locator("#preview .cover:not(.fetching)").wait_for()
-    assert thumbnails == ["maxresdefault.jpg", "mqdefault.jpg", "hqdefault.jpg"], thumbnails
+    assert thumbnails == ["mqdefault.jpg", "hqdefault.jpg", "maxresdefault.jpg"], thumbnails
     assert not page.locator("#preview img").count()
     submit.click()
     with page.expect_download():

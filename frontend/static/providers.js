@@ -114,8 +114,21 @@ const providers = (() => {
     }
 
     async function info(url, controller) {
-        if (Math.max(infoRetryAt, retryAt) > Date.now()) throw limitError();
-        return request(origin + '/api/v1/info', {url}, true, controller);
+        // Only retry a fast connection/server failure. Slow extractions may
+        // still be running upstream. Never retry a denial, cooldown or abort.
+        const start = performance.now();
+        const fetchInfo = () => {
+            if (controller.signal.aborted) throw new DOMException('Canceled', 'AbortError');
+            if (Math.max(infoRetryAt, retryAt) > Date.now()) throw limitError();
+            return request(origin + '/api/v1/info', {url}, true, controller);
+        };
+        try {
+            return await fetchInfo();
+        } catch (error) {
+            if (!error.fallback || controller.signal.aborted || performance.now() - start > 4000) throw error;
+            await wait(400);
+            return fetchInfo();
+        }
     }
 
     async function direct(url, quality, report) {

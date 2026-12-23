@@ -323,12 +323,12 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
   border-radius: 5px;
 }
 #preview.loading .details > *, #preview.loading .details::after,
-#preview.loading .cover, .cover.fetching {
+.cover.fetching {
   background: linear-gradient(100deg, var(--hover) 32%, var(--soft) 50%, var(--hover) 68%);
   background-size: 300% 100%;
   animation: shimmer 1.6s linear infinite;
 }
-.loading .cover .icon, .fetching .icon { visibility: hidden; }
+.fetching .icon, .cover:has(img.loaded) .icon { visibility: hidden; }
 @keyframes reveal { from { opacity: 0; transform: translateY(4px); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 

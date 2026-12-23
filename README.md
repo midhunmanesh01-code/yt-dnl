@@ -25,7 +25,9 @@ Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission t
 2. Check the title and thumbnail. Select **Download** to open the format picker. A preview is optional and you can choose a format while it loads.
 3. Choose the quality to start conversion. Keep the tab open and confirm delivery in your browser's download manager.
 
-**Previews and sizes.** After a valid link settles for 450 ms, the browser requests [WebDownloader metadata](https://save.brianrianrehan.com/docs) via `POST /api/v1/info`. The provider sees the canonical link and your IP address before conversion. YouTube serves thumbnails directly. Changing videos cancels pending previews. A preview error or rate limit leaves normal downloads available. The yt-dlp-only rollback mode skips provider previews.
+**Previews and sizes.** As soon as the browser recognizes a valid video ID, it requests the 16:9 thumbnail directly from YouTube. It tries the next rendition if an image fails, takes over 3.5 seconds or returns a tiny placeholder. Changing videos cancels the old preview. A missing image or title never prevents format selection. The yt-dlp-only rollback mode skips previews.
+
+After 160 ms without a change of video, the browser requests [WebDownloader metadata](https://save.brianrianrehan.com/docs) via `POST /api/v1/info`. The provider sees the canonical link and your IP address before conversion. A fast connection or server error can trigger one retry after 400 ms. Timeouts, rate limits and access denials stop the current lookup. The page caches up to 32 successful previews for five minutes in memory, including size estimates. Reloading clears that cache and preserves download history.
 
 The picker labels estimates separately. For MP4 it uses matching combined tracks or adds compatible M4A audio to video-only tracks. Multiple choices give a range. Provider selection, remuxing and availability can change the result. MP3 requires MP3-specific size data, which is usually absent. Source audio size alone cannot predict a transcode. No probe downloads or additional conversions run. Actual sizes come from completed provider byte counts or the prepared backup file, in decimal units.
 
@@ -115,6 +117,8 @@ Install Playwright in the test environment with `python -m pip install playwrigh
 
 - `python -m tests.ui_smoke` checks all four formats, browser delivery, recovery and fallback with simulated providers.
 - `python -m tests.ui_enhancements` checks preview races, input validation, estimates, history, storage failures, redownloads and request destinations offline.
+- `python -m tests.ui_preview` exercises out-of-order images, metadata failures, request limits, fallback, cache hits and expiry using local fixtures.
+- `python -m tests.live_timing` measures real Chrome previews on desktop and emulated mobile using Big Buck Bunny and the Sintel trailer. The final case repeats the first ID with another URL. Use `--slow` for a throttled mobile run with 350 ms latency and 100 KB/s downstream. Times start at the input event. `imageMs` marks the first frame with nonzero image opacity. `detailsMs` marks metadata success or failure, so check the reported title and network events too.
 - `python -m tests.live_preview` checks one real Blender preview without conversion. It saves responsive Chrome screenshots in the ignored `screenshots/` directory. The history layout uses a sample entry.
 - For authorized live tests run `python -m tests.live_provider` locally or `python -m tests.live_provider --staging` against the existing deployment. These download Blender’s Big Buck Bunny four times, check automatic browser delivery, stream dimensions, duration, full decode, throughput and application request paths. Use `--formats mp3` for a single case. Use `--production` only for authorized post-deployment checks. Mobile-sized tests use Chrome touch emulation.
 
