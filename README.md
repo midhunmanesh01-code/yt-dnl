@@ -1,4 +1,4 @@
-# StreamVault v2.1
+# StreamVault v2.2
 
 <div align="center">
 
@@ -7,9 +7,10 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES6-yellow?style=for-the-badge&logo=javascript)
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
-![Render](https://img.shields.io/badge/Hosted%20on-Render-46E3B7?style=for-the-badge)
+![Vercel](https://img.shields.io/badge/Frontend-Vercel-000000?style=for-the-badge)
+![Render](https://img.shields.io/badge/Backup-Render-46E3B7?style=for-the-badge)
 
-*A browser-based YouTube downloader built with Flask, WebDownloader and yt-dlp.*
+[Open StreamVault](https://streamvaultapp.vercel.app/)
 
 </div>
 
@@ -19,7 +20,14 @@
 
 Choose 480p, 720p, 1080p or MP3 for a public YouTube video you have permission to save.
 
-### Using v2.1
+### What's new in v2.2
+
+- Thumbnails load directly from YouTube as soon as a video ID is recognized. You can see the image and choose a format while title, duration and size estimates are still loading.
+- Switching videos cancels outdated requests. Returning to a recent video reuses its details for up to five minutes in the same page.
+- Vercel serves the static app. The four-second intro runs independently of Render's wake-up request. The downloader opens in dark mode and the toolbar switches to light mode.
+- The browser saves the primary provider's signed attachment directly. Render handles media only when you choose the yt-dlp backup.
+
+### Using StreamVault
 
 1. Paste a single YouTube watch, youtu.be or Shorts link. The **Paste** button reads the clipboard only when clicked. Manual entry works without clipboard access.
 2. Check the title and thumbnail. Select **Download** to open the format picker. A preview is optional and you can choose a format while it loads.
@@ -44,18 +52,18 @@ The browser sends a canonical YouTube link and format directly to the [WebDownlo
 - On an outage the user can choose the StreamVault backup server. Rate limits and access denials stop the request. Never publish a signed URL or token.
 - To switch the Render-hosted page to yt-dlp only, set `STREAMVAULT_PROVIDER=ytdlp` and restart. Unset it to restore the provider.
 
-### V2.2 Phase 1 deployment
+### Production architecture and deployment
 
 Run `node build-frontend.mjs` from the repository root. Serve `dist/` with a static HTTP server, for example `python -m http.server 8080 --directory dist --bind 127.0.0.1`. This build copies seven files and installs nothing. Flask serves the same `frontend/index.html` and assets directly from the repository with same-origin backup routes, so rollback requires no Node build.
 
 On opening, the static page plays a four-second intro and sends one anonymous `GET /healthz` to Render. Reduced-motion preferences suppress the animation. The request sends no video link, cookies or referrer. Render can see the browser’s IP and origin. Only the explicit backup waits for that request. The backup uses JSON for job creation and status, then a native form POST for the single-use file claim. The static page uses `strict-origin` so the browser can identify the form origin without sharing a page path. Preview and provider requests still suppress referrers.
 
-Release steps after approval
+#### Release procedure
 
 1. Keep the existing Render service at the repository root. Deploy the approved backend revision with `STREAMVAULT_FRONTEND_ORIGIN=https://streamvaultapp.vercel.app` and verify `GET /healthz` returns 204. Leave the value unset to disable cross-origin access. Use one exact origin without a trailing slash. Preview URLs and sibling projects are excluded.
 2. Use the Vercel Hobby project `streamvault` with Node 24 and the repository root. No Vercel secrets, functions or environment variables are needed. From a fresh checkout run `vercel link --project streamvault`, `vercel pull --yes --environment=production` and `vercel build --prod`. Confirm `.vercel/output/static/` contains just the HTML and six assets. Publish that build with `vercel deploy --prebuilt --prod` only for the approved release.
 3. Verify direct and backup downloads from the assigned HTTPS domain. If the backend moves, update the public `data-backend` origin in `frontend/index.html` and the connect and form destinations in `vercel.json` together. Never put secrets in the frontend.
-4. For rollback, use the [existing Render page](https://streamvault-e2b4.onrender.com/). History and theme preferences are scoped to each browser origin. No data is copied between sites.
+4. For a frontend regression, promote the previous working Vercel deployment. The Git tag `backup/pre-v2.2` preserves the preceding stable revision. The [Render page](https://streamvault-e2b4.onrender.com/) is a separate fallback. History stays on the origin where it was recorded.
 
 Run `python -m tests.ui_separated` with Node, Playwright and Chrome for two-site testing with delayed startup. It serves the build with the configured headers and uses a temporary loopback backend. For opt-in open-film checks, use `python -m tests.live_preview --static`, `python -m tests.live_provider --static` and `python -m tests.ui_separated --live-backup`. The first two block Render. The third downloads the Sintel trailer through local Flask.
 
@@ -74,7 +82,7 @@ Open [StreamVault locally](http://127.0.0.1:5000).
 
 ### Render deployments
 
-Use the existing [streamvault-staging](https://streamvault-staging.onrender.com/) service for staging validation and verify the selected branch and commit first. The reference blueprint disables automatic deploys. [Production](https://streamvault-e2b4.onrender.com/) follows `main`. Validate staging before merging and check the running production build before testing it.
+The [production backend](https://streamvault-e2b4.onrender.com/) runs Flask. Verify the deployed commit in Render after updating `main`. If automatic deployment is disabled, choose **Manual Deploy → Deploy latest commit** on the existing service. Check that the fallback page serves assets from the same revision. The [staging service](https://streamvault-staging.onrender.com/) has a separate reference blueprint.
 
 The configuration uses Python 3.13.13 from `.python-version`, health check `/` and these commands from the repo root. Never configure a profile, credentials or cookie file on Render.
 
@@ -126,6 +134,7 @@ Install Playwright in the test environment with `python -m pip install playwrigh
 
 ## ⚠ Known Limitations
 
+- A thumbnail can appear before details or estimates are available. Network latency and the metadata provider determine how long those fields take.
 - Some YouTube videos may trigger bot verification.
 - Age-restricted or private videos require authentication.
 - Very large videos may exceed free hosting limitations.
@@ -135,7 +144,7 @@ Install Playwright in the test environment with `python -m pip install playwrigh
 
 ## Deferred features
 
-- **Integrated YouTube search.** The documented [search.list method](https://developers.google.com/youtube/v3/docs/search/list) is subject to [YouTube API developer policies, section III.E.1](https://developers.google.com/youtube/terms/developer-policies). Download clients require prior written approval from YouTube. No suitable authorized free search API was identified for this workflow. v2.1 uses direct links and requires no search key.
+- **Integrated YouTube search.** The documented [search.list method](https://developers.google.com/youtube/v3/docs/search/list) is subject to [YouTube API developer policies, section III.E.1](https://developers.google.com/youtube/terms/developer-policies). Download clients require prior written approval from YouTube. No suitable authorized free search API was identified for this workflow. StreamVault uses direct links and requires no search key.
 - **Playlists.** Only the selected video is processed.
 
 ---
